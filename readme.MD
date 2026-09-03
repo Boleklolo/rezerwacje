@@ -3,7 +3,7 @@
 
 * Michał Kordek
 * Mateusz Mazurek
-* Jakub Boras
+* Czejenq czajnik kubz kubus pukla pulka
 
 ## Diagram bazy danych
 ![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.png?raw=true "Diagram Bazy Danych")
