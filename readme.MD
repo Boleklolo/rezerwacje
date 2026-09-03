@@ -3,7 +3,7 @@
 
 * Michał Kordek
 * Mateusz Mazurek
-* Czejenq czajnik kubz kubus pukla pulka
+* Jakub Boras ps(czajnik kubz kubus pukla pulka felga)
 
 ## Diagram bazy danych
 ![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.png?raw=true "Diagram Bazy Danych")
