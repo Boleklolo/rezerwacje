@@ -108,6 +108,8 @@ CREATE TABLE reservations (
     end_time TIME NOT NULL,
     status ENUM('pending','confirmed','completed','cancelled') NOT NULL DEFAULT 'pending',
     comment VARCHAR(255),
+    price_at_booking DECIMAL(8,2) NOT NULL,
+    duration_at_booking SMALLINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id)
         ON DELETE CASCADE ON UPDATE CASCADE,
@@ -115,10 +117,11 @@ CREATE TABLE reservations (
         ON DELETE RESTRICT ON UPDATE CASCADE,
     FOREIGN KEY (service_id) REFERENCES services(id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
-    CHECK (end_time > start_time)
+    CHECK (end_time > start_time),
+    UNIQUE (employee_id, reservation_date, start_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE INDEX idx_res_employee_date ON reservations(employee_id, reservation_date);
+CREATE INDEX idx_res_employee_date ON reservations(employee_id, reservation_date, start_time);
 CREATE INDEX idx_res_user ON reservations(user_id);
 CREATE INDEX idx_res_status ON reservations(status);
 
@@ -145,7 +148,7 @@ CREATE TABLE admin_logs (
     target_id INT UNSIGNED,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (admin_id) REFERENCES users(id)
-        ON DELETE CASCADE ON UPDATE CASCADE
+        ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE INDEX idx_logs_admin ON admin_logs(admin_id, created_at);
@@ -221,10 +224,10 @@ INSERT INTO employee_time_off (employee_id, date_from, date_to, reason) VALUES
 (1,'2026-12-23','2026-12-31','Urlop świąteczny'),
 (3,'2026-11-10','2026-11-12','Szkolenie techniczne');
 
-INSERT INTO reservations (user_id, employee_id, service_id, reservation_date, start_time, end_time, status, comment) VALUES
-(6,1,1,'2026-10-05','09:00','09:30','confirmed','Komputer nie uruchamia się'),
-(7,2,5,'2026-10-06','11:00','11:45','pending','Podejrzenie wirusa'),
-(8,4,3,'2026-10-07','10:00','11:00','pending','Laptop grzeje się');
+INSERT INTO reservations (user_id, employee_id, service_id, reservation_date, start_time, end_time, status, comment, price_at_booking, duration_at_booking) VALUES
+(6,1,1,'2026-10-05','09:00','09:30','confirmed','Komputer nie uruchamia się',50.00,30),
+(7,2,5,'2026-10-06','11:00','11:45','pending','Podejrzenie wirusa',80.00,45),
+(8,4,3,'2026-10-07','10:00','11:00','pending','Laptop grzeje się',100.00,60);
 
 INSERT INTO reservation_status_history (reservation_id, old_status, new_status, changed_by) VALUES
 (1,'pending','confirmed',1),
