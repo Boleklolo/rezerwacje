@@ -42,3 +42,5 @@ jakby sie ktos pytal to komende mysql zajebalem od jakiegos ziuta z reddita a w 
 
 sudo apt install opsec
 instalacja opsec tuff tuff mango 67
+
+nigdy nie dopusccie do sytuacji gdzie piszecie w kodzie Console.Log("Dupa") bo to nie profesjonalne
