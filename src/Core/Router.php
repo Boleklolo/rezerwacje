@@ -1,0 +1,32 @@
+<?php
+namespace App\Core;
+
+class Router
+{
+    private array $routes = [];
+
+    public function add(string $method, string $path, array $handler): void
+    {
+        $this->routes[] = compact('method', 'path', 'handler');
+    }
+
+    public function get(string $path, array $handler): void { $this->add('GET', $path, $handler); }
+    public function post(string $path, array $handler): void { $this->add('POST', $path, $handler); }
+
+    public function dispatch(string $method, string $uri): void
+    {
+        $path = parse_url($uri, PHP_URL_PATH);
+
+        foreach ($this->routes as $route) {
+            if ($route['method'] === $method && $route['path'] === $path) {
+                [$controllerClass, $action] = $route['handler'];
+                $controller = new $controllerClass();
+                $controller->$action();
+                return;
+            }
+        }
+
+        http_response_code(404);
+        echo 'Nie znaleziono strony.'
+    }
+}
