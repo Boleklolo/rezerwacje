@@ -155,35 +155,35 @@ CREATE INDEX idx_logs_admin ON admin_logs(admin_id, created_at);
 
 INSERT INTO users (name, surname, email, password, phone, role, active) VALUES
 ('Piotr','Zawadzki','admin@pcserwis.pl',
- '$argon2id$v=19$m=65536,t=4,p=1$N0p5b2ZpZ2x1bGZsZ2ZsZw$1u3p8m8q2JH8qGm4uYp7JpO8m8q2JH8qGm4uYp7JpU',
+ '$argon2id$v=19$m=65536,t=4,p=1$TW0zc0dRLjNiblNza0pKWA$tAykZkEYIiJB6hGT9HDMu5ei7VDApXsTYQTCXtd1EAE',
  '600100100','admin',1),
 
 ('Tomasz','Krawczyk','tomasz.krawczyk@pcserwis.pl',
- '$argon2id$v=19$m=65536,t=4,p=1$YWJjZGVmZ2hpamtsbW5vcA$QwErTyUiOpAsDfGhJkLz1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ '$argon2id$v=19$m=65536,t=4,p=1$bG5yTVZuL2lnTjlRRVBoNQ$f/vdNqVNYAhqiEy2EhaieuTjNTLfsuMtEXCcnuD2wiQ',
  '600200200','employee',1),
 
 ('Adam','Lewandowski','adam.lewandowski@pcserwis.pl',
- '$argon2id$v=19$m=65536,t=4,p=1$bW5iY3hsamdoZmRzYXF3ZXI$MnBvCxZlKjHgFdSaQwEr1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ '$argon2id$v=19$m=65536,t=4,p=1$OFdpQjFyR0RuazBsSm40Yw$eyLZnrI0NkC1OFXJSlEgi6orQMHrIuGC07QBv5fzr1c',
  '600200201','employee',1),
 
 ('Karol','Majewski','karol.majewski@pcserwis.pl',
- '$argon2id$v=19$m=65536,t=4,p=1$bHBva2lqdWh5Z3RmcmRlc3dh$LpOkIjUhYgTfRdEsWaQz1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ ' $argon2id$v=19$m=65536,t=4,p=1$Y3ZnWE9qSU96eUdEVXJhWA$xaOMAGJ36j3hp2opeSOcYsOJBvDYkK4ySSm/I4BHYM8',
  '600200202','employee',1),
 
 ('Ewa','Baran','ewa.baran@pcserwis.pl',
- '$argon2id$v=19$m=65536,t=4,p=1$enhjdmJubW13ZXJ0eXVpb3Bh$ZxCvBnMmQwErTyUiOpAs1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ '$argon2id$v=19$m=65536,t=4,p=1$MnBoNC96ZE9tcjdFbTdIYg$rkDv8svKdaqppJL53q1yJ8iV6xmUr4J2os8/tELSRjI',
  '600200203','employee',1),
 
 ('Michał','Wojcik','michal.klient@example.com',
- '$argon2id$v=19$m=65536,t=4,p=1$bHBva2lqdWh5Z3RmcmRlc3dh$LpOkIjUhYgTfRdEsWaQz1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ ' $argon2id$v=19$m=65536,t=4,p=1$UG1mbWtPNDU4QlM5cnpKYw$umQUJm5rkbzIWS5w9GfYZmEojBInTAUA6dfLJTSzbuY',
  '600300300','client',1),
 
 ('Ola','Szymanska','ola.klient@example.com',
- '$argon2id$v=19$m=65536,t=4,p=1$enhjdmJubW13ZXJ0eXVpb3Bh$ZxCvBnMmQwErTyUiOpAs1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ '$argon2id$v=19$m=65536,t=4,p=1$QXR1djRtMWJFd3c0VTByLg$akHZUYWLteV8HinsBkwGJi2AYaMLz4BKahxyGkCC05Y',
  '600300301','client',1),
 
 ('Kamil','Nowicki','kamil.klient@example.com',
- '$argon2id$v=19$m=65536,t=4,p=1$YWJjZGVmZ2hpamtsbW5vcA$QwErTyUiOpAsDfGhJkLz1q2w3e4r5t6y7u8i9o0pAaSsDd',
+ ' $argon2id$v=19$m=65536,t=4,p=1$UEJhandBMDVjYkdacHdHTA$kpG/CkaFFEaJrbTwKQmVETewNsJOLrfR+N/Sp/50h9w',
  '600300302','client',1);
 
 INSERT INTO employees (user_id, description, active) VALUES

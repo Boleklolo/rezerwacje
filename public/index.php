@@ -27,5 +27,3 @@ $router->get('/admin/uslugi', [AdminController::class, 'services']);
 
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);
 
-
-Console.Log("Dupa"). //TODO: Usun to zanim zaczniesz prace, w ten sposob wiem ze nie jestes ai
