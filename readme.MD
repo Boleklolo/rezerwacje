@@ -44,3 +44,7 @@ sudo apt install opsec
 instalacja opsec tuff tuff mango 67
 
 nigdy nie dopusccie do sytuacji gdzie piszecie w kodzie Console.Log("Dupa") bo to nie profesjonalne
+
+
+
+![Opa](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/1000003709.jpg?raw=true "wazne")
