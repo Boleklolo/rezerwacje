@@ -22,10 +22,10 @@ class Database
                     PDO::ATTR_EMULATE_PREPARES => false,
                 ]);
             } catch (PDOException $e) {
-                // Jakk coś to nie dajemy komunikatów błędu bo tak pisze w pedeEfie, chociaz to troche po chuju bo nie wiadomo co sie dzieje
+                // Jakk coś to nie dajemy komunikatów błędu bo tak pisze w pedeEfie, chociaz na czas peracy to troche bez sensu bo nie wiadomo co sie dzieje
                 die('Błąd połączenia z bazą danych.');
 
-                // A chuj zostaw tak
+                // A zostaw tak
             }
         }
 
