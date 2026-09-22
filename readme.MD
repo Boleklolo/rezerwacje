@@ -8,7 +8,7 @@
 
 ## Diagram bazy danych
 
-![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.svg?raw=true "Diagram Bazy Danych")  
+![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.png?raw=true "Diagram Bazy Danych")  
 <small>*Wygenerowano przez Michała Kordka / Źródło: dbdiagram.io*</small>
 
 ### Po co htaccess?
