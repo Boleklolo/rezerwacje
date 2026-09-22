@@ -9,7 +9,7 @@
 ## Diagram bazy danych
 
 ![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.png?raw=true "Diagram Bazy Danych")  
-<small>*Wygenerowano przez Michała Kordka / Źródło: dbdiagram.io*</small>
+<small>*Wygenerowano przez Jakuba Borasa / Źródło: dbdiagram.io*</small>
 
 ### Po co htaccess?
 Bo używamy PSR-4, a bez tego `/login` widniałby jako 404.
