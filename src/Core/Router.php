@@ -1,4 +1,5 @@
 <?php
+// ./src/Core/Router.php
 namespace App\Core;
 
 class Router
@@ -27,6 +28,8 @@ class Router
         }
 
         http_response_code(404);
-        echo 'Nie znaleziono strony.';
+
+        $content = 'Nie znaleziono strony.<br><img src="https://http.cat/404" alt="404 Not Found"><br><a href="/">Wróć do strony głównej</a>';
+        view('404', $content);
     }
 }

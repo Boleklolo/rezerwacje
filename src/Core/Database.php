@@ -1,4 +1,6 @@
 <?php
+// ./src/Core/Database.php
+
 namespace App\Core;
 
 use PDO;
@@ -21,11 +23,21 @@ class Database
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES => false,
                 ]);
-            } catch (PDOException $e) {
+            } catch (PDOException $e) { 
+                
+            
                 // Jakk coś to nie dajemy komunikatów błędu bo tak pisze w pedeEfie, chociaz na czas peracy to troche bez sensu bo nie wiadomo co sie dzieje
-                die('Błąd połączenia z bazą danych.');
+                
+                
+                // die('Błąd połączenia z bazą danych.');
+                
+                
+                // cos sie zwalilo xd
+
+                die($e);
 
                 // A zostaw tak
+                //TODO: Jak juz skonczysz naprawiac sobie konfiguracje to daj tu tamta skomentowana linie na 32 i wykomentuj stack trace na 37
             }
         }
 

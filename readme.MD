@@ -1,4 +1,5 @@
 # Projekt Zaliczeniowy kl. 5KT
+
 ## Autorstwa:
 
 * Michał Kordek
@@ -6,33 +7,186 @@
 * Jakub Boras ps(czajnik kubz kubus pukla pulka felga)
 
 ## Diagram bazy danych
-![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.svg?raw=true "Diagram Bazy Danych")
+
+![Diagram](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/diagram.svg?raw=true "Diagram Bazy Danych")  
 <small>*Wygenerowano przez Michała Kordka / Źródło: dbdiagram.io*</small>
 
-
-
 ### Po co htaccess?
-Bo uzywamy psr4 a bez tego /login widnialby jako 404. 
+Bo używamy PSR-4, a bez tego `/login` widniałby jako 404.
 
+---
 
+## Jak to odpalić
 
-Idzie to mniej wiecej tak
+Izdie to mniej więcej tak:
 
-1. Zaleznosci
+### 1. Zależności
+
+```bash
 composer install
+```
 
-2. Baza
+### 2. Baza
+
+Jeśli nie masz mysql'a, możesz zainstalować go z użyciem
+
+```bash
+sudo apt update && sudo apt install mysql-server -y
+```
+
+
+Na nowiutkim Debianie nie ma `mysql-server` więc zamiast tego instaluje
+
+```bash
+sudo apt update && sudo apt install mariadb-server -y
+```
+
+Aby skonfigurować hasło dla roota odpalasz
+
+```bash
+sudo mariadb-secure-installation
+```
+
+Zczaiłem sie że potrzeba jeszcze
+
+```bash
+sudo apt install php-mysql
+```
+
+I importować z użyciem
+
+```bash
 mysql -u root -p -e "CREATE DATABASE rezerwacje CHARACTER SET utf8mb4"
 mysql -u root -p rezerwacje < database/database.sql
+```
 
-3. Wpisz dane logowania do config.php
+Oczywiście niektórzy w naszej grupie (tak ty pukla) nie mają takiej zaawansowanej wiedzy i korzystają z XAMPP'a.  
+Ja za to nie odpowiadam i jesteś unicorn userem nobku
 
-4. Wielkopomna chwila przy ktorej swietujesz albo placzesz
+Na koniec:
+
+```bash
+sudo systemctl start mariadb
+```
+
+### 3. Config
+
+Wpisz dane logowania do `config.php`.
+
+### 4. Wielkopomna chwila przy której świętujesz albo płaczesz
+
+```bash
 php -S localhost:8000 -t public
+```
 
--S to taki lokalny web server zeby nie trzeba bylo wlaczac apache
--t mowi ze webroot to public (zeby dzialalo to jak backend a nie jak jakis file hosting)
-
-
+- `-S` to taki lokalny web server, żeby nie trzeba było włączać Apache  
+- `-t` mówi, że webroot to `public` (żeby działało to jak backend, a nie jak jakiś file hosting)
 
 ![Opa](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/1000003709.jpg?raw=true "wazne")
+
+---
+
+## Jak działa auth + widoki
+*(dla osób, które nigdy nie robiły „prawie-dynamicznych” stron (pokroju reacta lub uzywajacych ejs))*
+
+### 1. Flow logowania / rejestracji (Auth)
+
+Cała logika siedzi w `AuthController`.
+
+**Rejestracja (`/register`)**
+1. Użytkownik wypełnia formularz (imię, nazwisko, email, telefon, hasło)
+2. `AuthController::register()` sprawdza dane po stronie serwera:
+   - czy pola nie są puste
+   - czy email ma sensowny format
+   - czy hasła są takie same
+   - czy email nie jest już zajęty
+3. Hasło jest hashowane przez `password_hash()` (nigdy nie trzymamy plain textu)
+4. Zapisujemy użytkownika z rolą `client`
+5. Przekierowanie na `/login` z komunikatem „Konto utworzone” (wgl chyba jest czerwone z jakiegos powodu)
+
+**Logowanie (`/login`)**
+1. Użytkownik podaje email + hasło
+2. `AuthController::login()` szuka użytkownika w bazie (czy na 6 warto zrobic jakis caching pod wydajność?)
+3. Sprawdza hasło przez `password_verify()`
+4. Jak OK > wrzuca do `$_SESSION['user']` tylko bezpieczne dane (id, name, role itd.)
+5. Przekierowuje w zależności od roli:
+   - `admin` > `/admin`
+   - `employee` / `client` > `/moje-rezerwacje`
+
+**Wylogowanie (`/logout`)**
+- Czyści sesję i cookie sesyjne
+- Wyrzuca na `/login`
+
+**Ważne**
+- Same ukrycie linku w menu nie jest zabezpieczeniem.
+- Każda chroniona strona musi sama sprawdzać `$_SESSION['user']` i rolę.
+- Klient nie może wejść na `/admin` wpisując adres ręcznie.
+
+---
+
+### 2. Jak działają widoki (layout + content)
+
+Nie używamy pełnego silnika szablonów (Blade, Twig, EJS itd.).  
+Zamiast tego mamy bardzo prosty system:
+
+1. Funkcja `view($title, $content)` (w `src/helpers.php`)
+2. Plik `src/Views/layout.php` - to jest nasz „szablon bazowy”
+
+Jak to wygląda w praktyce:
+
+```php
+// w kontrolerze
+$content = '
+    <h1>Logowanie</h1>
+    <form method="post" action="/login">
+        ...
+    </form>
+';
+
+view('Logowanie', $content);
+```
+
+`view()` robi tylko jedno:
+
+```php
+function view(string $title, string $content): void
+{
+    require __DIR__ . '/Views/layout.php';
+}
+```
+
+A `layout.php` wygląda mniej więcej tak:
+
+```php
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <title><?= htmlspecialchars($title) ?></title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <header>... nawigacja ...</header>
+
+    <main>
+        <?= $content ?>   <!-- tu leci to co podałe do view() -->
+    </main>
+
+    <footer>...</footer>
+</body>
+</html>
+```
+
+**Czym to się różni od klasycznego PHP?**
+
+- Zamiast w każdym pliku kopiować cały HTML (header + footer + css), piszemy tylko środek strony.
+- Layout jest jeden > CSS, nawigacja i stopka są zawsze takie same.
+- To ta sama idea co EJS / Blade / Twig, tylko zrobiona na piechotę w 10 linijkach bo po co sie za przeproszeniem jebać.
+
+**Kiedy dodajesz nową stronę:**
+1. W kontrolerze budujesz string `$content` (albo heredoc)
+2. Wywołujesz `view('Tytuł strony', $content)`
+3. Tyle.
+
+
+## Ciekawostka jak ktoś pisze readme w VSC
+### Możesz wcisnąć CTRL + SHIFT + V aby zobaczyć podgląd markdown
