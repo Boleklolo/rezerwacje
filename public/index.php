@@ -24,9 +24,9 @@ $router->get('/logout', [AuthController::class, 'logout']);
 
 // Odkomentowac to co jest ponizej bo aktualnie bez tych klas strona sie wysypuje a pukla moze odkomentowac jak napisze :DDDDDDDDDDDDDDDDD
 
-//$router->get('/rezerwacja', [ReservationController::class, 'form']);
-//$router->post('/rezerwacja', [ReservationController::class, 'store']);
-//$router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
+$router->get('/rezerwacja', [ReservationController::class, 'form']);
+$router->post('/rezerwacja', [ReservationController::class, 'store']);
+$router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
 
 //$router->get('/admin', [AdminController::class, 'dashboard']);
 //$router->get('/admin/uslugi', [AdminController::class, 'services']);
