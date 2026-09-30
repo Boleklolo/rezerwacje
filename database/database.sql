@@ -4,6 +4,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS admin_logs;
 DROP TABLE IF EXISTS reservation_status_history;
 DROP TABLE IF EXISTS reservations;
+DROP TABLE IF EXISTS reservation_statuses;
 DROP TABLE IF EXISTS employee_time_off;
 DROP TABLE IF EXISTS employee_availability;
 DROP TABLE IF EXISTS employee_services;
@@ -42,7 +43,7 @@ CREATE TABLE services (
     duration SMALLINT UNSIGNED NOT NULL,
     price DECIMAL(8,2) NOT NULL,
     active TINYINT(1) NOT NULL DEFAULT 1,
-    CONSTRAINT fk_services_category FOREIGN KEY (category_id) 
+    CONSTRAINT fk_services_category FOREIGN KEY (category_id)
         REFERENCES service_categories(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_services_duration CHECK (duration > 0),
     CONSTRAINT chk_services_price CHECK (price >= 0)
@@ -56,7 +57,7 @@ CREATE TABLE employees (
     user_id INT UNSIGNED NOT NULL,
     description TEXT DEFAULT NULL,
     active TINYINT(1) NOT NULL DEFAULT 1,
-    CONSTRAINT fk_employees_user FOREIGN KEY (user_id) 
+    CONSTRAINT fk_employees_user FOREIGN KEY (user_id)
         REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT uk_employees_user UNIQUE (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -65,9 +66,9 @@ CREATE TABLE employee_services (
     employee_id INT UNSIGNED NOT NULL,
     service_id INT UNSIGNED NOT NULL,
     PRIMARY KEY (employee_id, service_id),
-    CONSTRAINT fk_emp_serv_employee FOREIGN KEY (employee_id) 
+    CONSTRAINT fk_emp_serv_employee FOREIGN KEY (employee_id)
         REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_emp_serv_service FOREIGN KEY (service_id) 
+    CONSTRAINT fk_emp_serv_service FOREIGN KEY (service_id)
         REFERENCES services(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -77,7 +78,7 @@ CREATE TABLE employee_availability (
     day_of_week TINYINT UNSIGNED NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
-    CONSTRAINT fk_emp_avail_employee FOREIGN KEY (employee_id) 
+    CONSTRAINT fk_emp_avail_employee FOREIGN KEY (employee_id)
         REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT chk_emp_avail_day CHECK (day_of_week BETWEEN 0 AND 6),
     CONSTRAINT chk_emp_avail_time CHECK (end_time > start_time)
@@ -91,12 +92,25 @@ CREATE TABLE employee_time_off (
     date_from DATE NOT NULL,
     date_to DATE NOT NULL,
     reason VARCHAR(255) DEFAULT NULL,
-    CONSTRAINT fk_emp_timeoff_employee FOREIGN KEY (employee_id) 
+    CONSTRAINT fk_emp_timeoff_employee FOREIGN KEY (employee_id)
         REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT chk_emp_timeoff_dates CHECK (date_to >= date_from)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_timeoff_employee ON employee_time_off(employee_id, date_from, date_to);
+
+CREATE TABLE reservation_statuses (
+    id TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(20) NOT NULL,
+    label VARCHAR(40) NOT NULL,
+    CONSTRAINT uk_statuses_code UNIQUE (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO reservation_statuses (id, code, label) VALUES
+(1, 'pending', 'Oczekująca'),
+(2, 'confirmed', 'Potwierdzona'),
+(3, 'completed', 'Zrealizowana'),
+(4, 'cancelled', 'Anulowana');
 
 CREATE TABLE reservations (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -106,35 +120,40 @@ CREATE TABLE reservations (
     reservation_date DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
-    status ENUM('pending', 'confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+    status_id TINYINT UNSIGNED NOT NULL DEFAULT 1,
     comment VARCHAR(255) DEFAULT NULL,
     price_at_booking DECIMAL(8,2) NOT NULL,
     duration_at_booking SMALLINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_reservations_user FOREIGN KEY (user_id) 
+    CONSTRAINT fk_reservations_user FOREIGN KEY (user_id)
         REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT fk_reservations_employee FOREIGN KEY (employee_id) 
+    CONSTRAINT fk_reservations_employee FOREIGN KEY (employee_id)
         REFERENCES employees(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT fk_reservations_service FOREIGN KEY (service_id) 
+    CONSTRAINT fk_reservations_service FOREIGN KEY (service_id)
         REFERENCES services(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_reservations_time CHECK (end_time > start_time),
-    CONSTRAINT uk_reservations_schedule UNIQUE (employee_id, reservation_date, start_time)
+    CONSTRAINT fk_reservations_status FOREIGN KEY (status_id)
+        REFERENCES reservation_statuses(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_reservations_time CHECK (end_time > start_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_res_employee_date ON reservations(employee_id, reservation_date, start_time);
 CREATE INDEX idx_res_user ON reservations(user_id);
-CREATE INDEX idx_res_status ON reservations(status);
+CREATE INDEX idx_res_status ON reservations(status_id);
 
 CREATE TABLE reservation_status_history (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     reservation_id INT UNSIGNED NOT NULL,
-    old_status ENUM('pending', 'confirmed', 'completed', 'cancelled') DEFAULT NULL,
-    new_status ENUM('pending', 'confirmed', 'completed', 'cancelled') NOT NULL,
+    old_status_id TINYINT UNSIGNED DEFAULT NULL,
+    new_status_id TINYINT UNSIGNED NOT NULL,
     changed_by INT UNSIGNED NOT NULL,
     changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_hist_reservation FOREIGN KEY (reservation_id) 
+    CONSTRAINT fk_hist_reservation FOREIGN KEY (reservation_id)
         REFERENCES reservations(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_hist_changed_by FOREIGN KEY (changed_by) 
+    CONSTRAINT fk_hist_old_status FOREIGN KEY (old_status_id)
+        REFERENCES reservation_statuses(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_hist_new_status FOREIGN KEY (new_status_id)
+        REFERENCES reservation_statuses(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_hist_changed_by FOREIGN KEY (changed_by)
         REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -147,7 +166,7 @@ CREATE TABLE admin_logs (
     target_table VARCHAR(60) NOT NULL,
     target_id INT UNSIGNED DEFAULT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_admin_logs_admin FOREIGN KEY (admin_id) 
+    CONSTRAINT fk_admin_logs_admin FOREIGN KEY (admin_id)
         REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -201,14 +220,14 @@ INSERT INTO employee_time_off (employee_id, date_from, date_to, reason) VALUES
 (1, '2026-12-23', '2026-12-31', 'Urlop świąteczny'),
 (3, '2026-11-10', '2026-11-12', 'Szkolenie techniczne');
 
-INSERT INTO reservations (user_id, employee_id, service_id, reservation_date, start_time, end_time, status, comment, price_at_booking, duration_at_booking) VALUES
-(6, 1, 1, '2026-10-05', '09:00', '09:30', 'confirmed', 'Komputer nie uruchamia się', 50.00, 30),
-(7, 2, 5, '2026-10-06', '11:00', '11:45', 'pending', 'Podejrzenie wirusa', 80.00, 45),
-(8, 4, 3, '2026-10-07', '10:00', '11:00', 'pending', 'Laptop grzeje się', 100.00, 60);
+INSERT INTO reservations (user_id, employee_id, service_id, reservation_date, start_time, end_time, status_id, comment, price_at_booking, duration_at_booking) VALUES
+(6, 1, 1, '2026-10-05', '09:00', '09:30', 2, 'Komputer nie uruchamia się', 50.00, 30),
+(7, 2, 5, '2026-10-06', '11:00', '11:45', 4, 'Podejrzenie wirusa - klient zrezygnował', 80.00, 45),
+(8, 4, 3, '2026-10-09', '09:00', '10:00', 1, 'Laptop grzeje się', 100.00, 60);
 
-INSERT INTO reservation_status_history (reservation_id, old_status, new_status, changed_by) VALUES
-(1, 'pending', 'confirmed', 1),
-(2, 'pending', 'cancelled', 1);
+INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES
+(1, 1, 2, 1),
+(2, 1, 4, 1);
 
 INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES
 (1, 'confirm_reservation', 'reservations', 1),
