@@ -20,9 +20,9 @@ class AuthController
                 return;
         }
 
-        //TODO: Fancify ten formularz bo jest brzydki atm
-
         $content = '
+            <div class="auth-wrapper">
+            <div>
             <h1>Logowanie</h1>
             ' . $this->flash() . '
             <form method="post" action="/login">
@@ -31,6 +31,8 @@ class AuthController
                 <button type="submit">Zaloguj</button>
             </form>
             <p><a href="/register">Nie masz konta? Zarejestruj się</a></p>
+            </div>
+            </div>
         ';
         view('Logowanie', $content); 
     } 
@@ -45,7 +47,9 @@ class AuthController
             return;
         }
 
-        echo $this->layout('Rejestracja', '
+        $content = '
+            <div class="auth-wrapper">
+            <div>
             <h1>Rejestracja</h1>
             ' . $this->flash() . '
             <form method="post" action="/register">
@@ -70,7 +74,10 @@ class AuthController
                 <button type="submit">Zarejestruj</button>
             </form>
             <p><a href="/login">Masz już konto? Zaloguj się</a></p>
-        ');
+            </div>
+            </div>
+        ';
+        view('Rejestracja', $content);
     }
 
     // PRZETWARZANIE FORMUALRZY
@@ -217,26 +224,7 @@ class AuthController
         }
         $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
         unset($_SESSION['flash']);
-        return '<p style="color:red">' . $msg . '</p>';
+        return '<p class="error">' . $msg . '</p>';
     }
 
-    // Tu mozesz zmienic uklad jak by bylo brzydko
-    private function layout(string $title, string $content): string
-    {
-        return '<!DOCTYPE html>
-        <html lang="pl">
-        <head>
-            <meta charset="UTF-8">
-            <title>' . htmlspecialchars($title) . '</title>
-            <style>
-                body{font-family:system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 16px}
-                input{width:100%;padding:8px;margin-top:4px}
-                button{padding:10px 18px;cursor:pointer}
-            </style>
-        </head>
-        <body>' . $content . '</body>
-        </html>';
-    }
-    // Nienawidze pisac komentarzy po polsku
 }
-

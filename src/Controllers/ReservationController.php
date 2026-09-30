@@ -33,13 +33,14 @@ class ReservationController
                 r.reservation_date, 
                 r.start_time, 
                 r.end_time, 
-                r.status, 
+                rs.label AS status, 
                 r.price_at_booking, 
                 r.comment,
                 s.name AS service_name,
                 u.name AS employee_name,
                 u.surname AS employee_surname
             FROM reservations r
+            JOIN reservation_statuses rs ON r.status_id = rs.id
             JOIN services s ON r.service_id = s.id
             JOIN employees e ON r.employee_id = e.id
             JOIN users u ON e.user_id = u.id
@@ -121,8 +122,9 @@ class ReservationController
              );
         }
 
-        //TODO: Fancify ten formularz bo jest brzydki atm
         $content = '
+            <div class="auth-wrapper">
+            <div>
             <h1>Złóż Rezerwację</h1>
             ' . $this->flash() . '
             <form method="post" action="/rezerwacja">
@@ -155,6 +157,8 @@ class ReservationController
                 <button type="submit">Zarezerwuj</button>
             </form>
             <p><a href="/moje-rezerwacje">Powrót do listy</a></p>
+            </div>
+            </div>
         ';
 
         view('Nowa Rezerwacja', $content);
@@ -178,6 +182,14 @@ class ReservationController
             exit;
         }
 
+        // Blokada rezerwacji w przeszłości
+        $startTimestamp = strtotime($reservationDate . ' ' . $startTime);
+        if ($startTimestamp === false || $startTimestamp < time()) {
+            $this->setFlash('Nie można zarezerwować terminu w przeszłości.');
+            header('Location: /rezerwacja');
+            exit;
+        }
+
         $pdo = Database::get();
 
         // Pobieranie ceny i trwania usługi (zeby zapisac cenę z momentu rezerwacji)
@@ -191,18 +203,56 @@ class ReservationController
             exit;
         }
 
+        // Czy pracownik faktycznie wykonuje wybraną usługę
+        $stmtCheck = $pdo->prepare('SELECT 1 FROM employee_services WHERE employee_id = ? AND service_id = ?');
+        $stmtCheck->execute([$employeeId, $serviceId]);
+        if (!$stmtCheck->fetch()) {
+            $this->setFlash('Wybrany pracownik nie wykonuje tej usługi.');
+            header('Location: /rezerwacja');
+            exit;
+        }
+
         $priceAtBooking    = (float)$service['price'];
         $durationAtBooking = (int)$service['duration'];
 
         // Obliczanie godziny zakończenia wizyty na podstawie duration z bazy
-        $startTimestamp = strtotime($reservationDate . ' ' . $startTime);
-        $endTimestamp   = $startTimestamp + ($durationAtBooking * 60);
-        $endTime        = date('H:i:s', $endTimestamp);
+        $endTimestamp = $startTimestamp + ($durationAtBooking * 60);
+        $endTime      = date('H:i:s', $endTimestamp);
+
+        // Czy termin mieści się w godzinach pracy pracownika
+        $dayOfWeek = (int)date('w', $startTimestamp);
+        $stmtAvail = $pdo->prepare('
+            SELECT 1 FROM employee_availability
+            WHERE employee_id = ? AND day_of_week = ?
+              AND start_time <= ? AND end_time >= ?
+        ');
+        $stmtAvail->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
+        if (!$stmtAvail->fetch()) {
+            $this->setFlash('Pracownik nie pracuje w wybranym terminie.');
+            header('Location: /rezerwacja');
+            exit;
+        }
+
+        // Sprawdzenie kolizji z inną aktywną rezerwacją (pomijamy anulowane, status_id <> 4)
+        $stmtConflict = $pdo->prepare('
+            SELECT COUNT(*) FROM reservations
+            WHERE employee_id = ?
+              AND reservation_date = ?
+              AND status_id <> 4
+              AND start_time < ?
+              AND end_time > ?
+        ');
+        $stmtConflict->execute([$employeeId, $reservationDate, $endTime, $startTime]);
+        if ($stmtConflict->fetchColumn() > 0) {
+            $this->setFlash('Wybrany termin jest już zajęty.');
+            header('Location: /rezerwacja');
+            exit;
+        }
 
         // Wstawianie rezerwacji do bazy
         $stmt = $pdo->prepare('
             INSERT INTO reservations 
-                (user_id, employee_id, service_id, reservation_date, start_time, end_time, status, comment, price_at_booking, duration_at_booking, created_at)
+                (user_id, employee_id, service_id, reservation_date, start_time, end_time, status_id, comment, price_at_booking, duration_at_booking, created_at)
             VALUES 
                 (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ');

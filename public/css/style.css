@@ -215,3 +215,8 @@ tr:hover td {
 .mt-1 { margin-top: 0.5rem; }
 .mt-2 { margin-top: 1rem; }
 .mb-2 { margin-bottom: 1rem; }
+.auth-wrapper {
+    display: flex;
+    justify-content: center;
+    padding-top: 1.5rem;
+}
