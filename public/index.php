@@ -1,4 +1,6 @@
 <?php
+
+use App\Controllers\ProfileController;
 // ./public/index.php
 ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
@@ -27,7 +29,9 @@ $router->get('/logout', [AuthController::class, 'logout']);
 $router->get('/rezerwacja', [ReservationController::class, 'form']);
 $router->post('/rezerwacja', [ReservationController::class, 'store']);
 $router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
-
+$router->get('/profil', [ProfileController::class, 'show']);
+$router->post('/profil', [ProfileController::class, 'update']);
+$router->post('/profil/haslo', [ProfileController::class, 'updatePassword']);
 //$router->get('/admin', [AdminController::class, 'dashboard']);
 //$router->get('/admin/uslugi', [AdminController::class, 'services']);
 // itd.

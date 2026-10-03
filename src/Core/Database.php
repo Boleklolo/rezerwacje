@@ -34,8 +34,7 @@ class Database
                 
                 // cos sie zwalilo xd
 
-                error_log($e->getMessage());
-                die('Błąd połączenia z bazą danych. Spróbuj ponownie później.'); // juz sie nic nie zwalilo, naprawione, daje komunikat w razie wysypania bazy jak powinno. 
+                die($e); // byl tu jakis komunikat? hmmmm.....
 
                 // A zostaw tak
                 //TODO: Jak juz skonczysz naprawiac sobie konfiguracje to daj tu tamta skomentowana linie na 32 i wykomentuj stack trace na 37

@@ -26,6 +26,7 @@ class AuthController
             <h1>Logowanie</h1>
             ' . $this->flash() . '
             <form method="post" action="/login">
+                ' . csrfField() . '
                 <label>E-mail<br><input type="email" name="email" required></label><br><br>
                 <label>Hasło<br><input type="password" name="password" required></label><br><br>
                 <button type="submit">Zaloguj</button>
@@ -53,6 +54,7 @@ class AuthController
             <h1>Rejestracja</h1>
             ' . $this->flash() . '
             <form method="post" action="/register">
+                ' . csrfField() . '
                 <label>Imię<br>
                     <input type="text" name="name" required>
                 </label><br><br>
@@ -84,6 +86,20 @@ class AuthController
 
     public function login(): void
     {
+        validateCsrf();
+
+        // Limit prob logowania - blokada po 5 nieudanych probach na 5 minut
+        if (!isset($_SESSION['login_attempts'])) {
+            $_SESSION['login_attempts']      = 0;
+            $_SESSION['login_blocked_until'] = 0;
+        }
+
+        if (time() < $_SESSION['login_blocked_until']) {
+            $this->setFlash('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilka minut.');
+            header('Location: /login');
+            exit;
+        }
+
         $email    = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
 
@@ -100,6 +116,14 @@ class AuthController
 
         // Weryfikacja hasla
         if (!$user || !password_verify($password, $user['password'])) {
+            $_SESSION['login_attempts']++;
+            if ($_SESSION['login_attempts'] >= 5) {
+                $_SESSION['login_blocked_until'] = time() + 300;
+                $_SESSION['login_attempts']      = 0;
+                $this->setFlash('Zbyt wiele nieudanych prób. Konto zablokowane na 5 minut.');
+                header('Location: /login');
+                exit;
+            }
             $this->setFlash('Nieprawidłowy e-mail lub hasło.');
             header('Location: /login');
             exit;
@@ -110,6 +134,9 @@ class AuthController
             header('Location: /login');
             exit;
         }
+
+        // Udane logowanie - reset licznika
+        $_SESSION['login_attempts'] = 0;
 
         // Przechowuj tylko wazne rzeczy ktore nie sa az tak wrazliwe (czyli np nie przechowuj hasla)
         $_SESSION['user'] = [
@@ -125,6 +152,8 @@ class AuthController
 
     public function register(): void
     {
+        validateCsrf();
+
         $name             = trim($_POST['name'] ?? '');
         $surname          = trim($_POST['surname'] ?? '');
         $email            = trim($_POST['email'] ?? '');
@@ -168,8 +197,8 @@ class AuthController
             exit;
         }
 
-        // Hashowanie hasla
-        $hash = password_hash($password, PASSWORD_DEFAULT);
+        // Hashowanie hasla - Argon2id, spojnie z danymi testowymi w database.sql
+        $hash = password_hash($password, PASSWORD_ARGON2ID);
 
         $stmt = $pdo->prepare(
             'INSERT INTO users (name, surname, email, phone, password, role, active, created_at)

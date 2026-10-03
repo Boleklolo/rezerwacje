@@ -128,6 +128,7 @@ class ReservationController
             <h1>Złóż Rezerwację</h1>
             ' . $this->flash() . '
             <form method="post" action="/rezerwacja">
+                ' . csrfField() . '
                 <label>Usługa<br>
                     <select name="service_id" required>
                         <option value="">-- Wybierz usługę --</option>
@@ -168,6 +169,8 @@ class ReservationController
 
     public function store(): void
     {
+        validateCsrf();
+
         $userId          = (int)$_SESSION['user']['id'];
         $serviceId       = (int)($_POST['service_id'] ?? 0);
         $employeeId      = (int)($_POST['employee_id'] ?? 0);
@@ -264,7 +267,7 @@ class ReservationController
             $reservationDate,
             $startTime,
             $endTime,
-            'pending',
+            1,
             $comment !== '' ? $comment : null,
             $priceAtBooking,
             $durationAtBooking
