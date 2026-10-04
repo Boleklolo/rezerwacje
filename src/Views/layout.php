@@ -20,6 +20,7 @@
                 <a href="/register">Rejestracja</a>
             <?php else: ?>
                 <a href="/moje-rezerwacje">Moje rezerwacje</a>
+                <a href="/profil">Moje konto</a>
                 <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
                     <a href="/admin">Admin</a>
                 <?php endif; ?>
