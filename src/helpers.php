@@ -44,3 +44,27 @@ function validateCsrf(): void
         exit('Nieprawidłowy token CSRF. Odśwież stronę i spróbuj ponownie.');
     }
 }
+
+// MALE POMOCNIKI
+
+function setFlash(string $message, string $type = 'error'): void
+{
+    $_SESSION['flash'] = ['message' => $message, 'type' => $type];
+}
+
+function flash(): string
+{
+    if (empty($_SESSION['flash'])) {
+        return '';
+    }
+    $data = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+
+    if (is_string($data)) {
+        $data = ['message' => $data, 'type' => 'error'];
+    }
+
+    $class = $data['type'] === 'success' ? 'success' : 'error';
+    $msg   = htmlspecialchars($data['message'], ENT_QUOTES, 'UTF-8');
+    return '<p class="' . $class . '">' . $msg . '</p>';
+}

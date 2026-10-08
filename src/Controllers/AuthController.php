@@ -138,6 +138,9 @@ class AuthController
         // Udane logowanie - reset licznika
         $_SESSION['login_attempts'] = 0;
 
+        // regeneracja sesji po zalogowaniu - taka magiczna sztuczka
+        session_regenerate_id(true);
+
         // Przechowuj tylko wazne rzeczy ktore nie sa az tak wrazliwe (czyli np nie przechowuj hasla)
         $_SESSION['user'] = [
             'id'      => (int)$user['id'],
