@@ -15,7 +15,7 @@ class Database
         if (self::$instance === null) {
             $config = require __DIR__ . '/../../config.php';
             $db = $config['db'];
-            $dsn = "mysql:host={$db['host']};dbname={$db['name']};charset=utf8mb4";
+            $dsn = "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4";
 
             try {
                 self::$instance = new PDO($dsn, $db['user'], $db['pass'], [

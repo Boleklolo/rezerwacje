@@ -12,7 +12,7 @@ class ReservationController
     {
         // Sprawdzenie czy user jest w ogóle zalogowany
         if (!isset($_SESSION['user'])) {
-            setFlash('Musisz być zalogowany, aby zarządzać rezerwacjami.');
+            $this->setFlash('Musisz być zalogowany, aby zarządzać rezerwacjami.');
             header('Location: /login');
             exit;
         }
@@ -73,7 +73,7 @@ class ReservationController
 
         $content = '
             <h1>Moje Rezerwacje</h1>
-            ' . flash() . '
+            ' . $this->flash() . '
             ' . $listHtml . '
             <br>
             <p><a href="/rezerwacja"><button>Nowa rezerwacja</button></a></p>
@@ -126,7 +126,7 @@ class ReservationController
             <div class="auth-wrapper">
             <div>
             <h1>Złóż Rezerwację</h1>
-            ' . flash() . '
+            ' . $this->flash() . '
             <form method="post" action="/rezerwacja">
                 ' . csrfField() . '
                 <label>Usługa<br>
@@ -180,7 +180,7 @@ class ReservationController
 
         // Walidacja po stronie serwera
         if ($serviceId <= 0 || $employeeId <= 0 || $reservationDate === '' || $startTime === '') {
-            setFlash('Wypełnij wszystkie wymagane pola.');
+            $this->setFlash('Wypełnij wszystkie wymagane pola.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -188,7 +188,7 @@ class ReservationController
         // Blokada rezerwacji w przeszłości
         $startTimestamp = strtotime($reservationDate . ' ' . $startTime);
         if ($startTimestamp === false || $startTimestamp < time()) {
-            setFlash('Nie można zarezerwować terminu w przeszłości.');
+            $this->setFlash('Nie można zarezerwować terminu w przeszłości.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -201,7 +201,7 @@ class ReservationController
         $service = $stmtService->fetch(PDO::FETCH_ASSOC);
 
         if (!$service) {
-            setFlash('Wybrana usługa nie istnieje lub jest nieaktywna.');
+            $this->setFlash('Wybrana usługa nie istnieje lub jest nieaktywna.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -210,7 +210,7 @@ class ReservationController
         $stmtCheck = $pdo->prepare('SELECT 1 FROM employee_services WHERE employee_id = ? AND service_id = ?');
         $stmtCheck->execute([$employeeId, $serviceId]);
         if (!$stmtCheck->fetch()) {
-            setFlash('Wybrany pracownik nie wykonuje tej usługi.');
+            $this->setFlash('Wybrany pracownik nie wykonuje tej usługi.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -231,7 +231,7 @@ class ReservationController
         ');
         $stmtAvail->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
         if (!$stmtAvail->fetch()) {
-            setFlash('Pracownik nie pracuje w wybranym terminie.');
+            $this->setFlash('Pracownik nie pracuje w wybranym terminie.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -247,7 +247,7 @@ class ReservationController
         ');
         $stmtConflict->execute([$employeeId, $reservationDate, $endTime, $startTime]);
         if ($stmtConflict->fetchColumn() > 0) {
-            setFlash('Wybrany termin jest już zajęty.');
+            $this->setFlash('Wybrany termin jest już zajęty.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -274,13 +274,29 @@ class ReservationController
         ]);
 
         if ($success) {
-            setFlash('Rezerwacja została pomyślnie złożona!', 'success');
+            $this->setFlash('Rezerwacja została pomyślnie złożona!');
             header('Location: /moje-rezerwacje');
         } else {
-            setFlash('Wystąpił błąd podczas zapisywania rezerwacji.');
+            $this->setFlash('Wystąpił błąd podczas zapisywania rezerwacji.');
             header('Location: /rezerwacja');
         }
         exit;
     }
 
+    // MALE POMOCNIKI
+
+    private function setFlash(string $message): void
+    {
+        $_SESSION['flash'] = $message;
+    }
+
+    private function flash(): string
+    {
+        if (empty($_SESSION['flash'])) {
+            return '';
+        }
+        $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
+        unset($_SESSION['flash']);
+        return '<p style="color:red; font-weight:bold;">' . $msg . '</p>';
+    }
 }
