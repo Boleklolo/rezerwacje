@@ -1,14 +1,33 @@
 <?php
 
 use App\Controllers\ProfileController;
-// ./public/index.php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL); // WYWALIC LINIE 543 JAK DAJEMY DO PROD
+
+ini_set('display_errors', 0);
+ini_set('display_startup_errors', 0);
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+
+if (file_exists(__DIR__ . '/../.env')) {
+    $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
+    $dotenv->safeLoad();
+}
+
+$cookieParams = session_get_cookie_params();
+$secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (!empty($_ENV['APP_FORCE_HTTPS']) && $_ENV['APP_FORCE_HTTPS'] !== 'false');
+
+session_set_cookie_params([
+    'lifetime' => $cookieParams['lifetime'],
+    'path'     => $cookieParams['path'],
+    'domain'   => $cookieParams['domain'],
+    'secure'   => $secure,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+
 session_start();
 
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../src/helpers.php';
+
 
 use App\Core\Router;
 use App\Controllers\AuthController;
@@ -23,6 +42,10 @@ $router->post('/login',  [AuthController::class, 'login']);
 $router->get('/register', [AuthController::class, 'showRegister']);
 $router->post('/register', [AuthController::class, 'register']);
 $router->get('/logout', [AuthController::class, 'logout']);
+$router->get('/password-reset', [App\Controllers\PasswordResetController::class, 'showRequestForm']);
+$router->post('/password-reset/request', [App\Controllers\PasswordResetController::class, 'request']);
+$router->get('/password-reset/confirm', [App\Controllers\PasswordResetController::class, 'showResetForm']);
+$router->post('/password-reset/confirm', [App\Controllers\PasswordResetController::class, 'confirm']);
 
 // Odkomentowac to co jest ponizej porque aktualnie bez tych klas strona sie wysypuje a pukla moze odkomentowac jak napisze :DDDDDDDDDDDDDDDDD
 

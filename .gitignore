@@ -1,3 +1,5 @@
 .env
 *.log
 *:Zone.Identifier
+/storage/
+/storage/logs/

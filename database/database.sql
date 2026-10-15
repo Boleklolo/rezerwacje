@@ -172,6 +172,17 @@ CREATE TABLE admin_logs (
 
 CREATE INDEX idx_logs_admin ON admin_logs(admin_id, created_at);
 
+CREATE TABLE IF NOT EXISTS password_resets (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    token VARCHAR(128) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_pw_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_pw_token ON password_resets(token);
+
 INSERT INTO users (name, surname, email, password, phone, role, active) VALUES
 ('Piotr', 'Zawadzki', 'admin@pcserwis.pl', '$argon2id$v=19$m=65536,t=4,p=1$TW0zc0dRLjNiblNza0pKWA$tAykZkEYIiJB6hGT9HDMu5ei7VDApXsTYQTCXtd1EAE', '600100100', 'admin', 1),
 ('Tomasz', 'Krawczyk', 'tomasz.krawczyk@pcserwis.pl', '$argon2id$v=19$m=65536,t=4,p=1$bG5yTVZuL2lnTjlRRVBoNQ$f/vdNqVNYAhqiEy2EhaieuTjNTLfsuMtEXCcnuD2wiQ', '600200200', 'employee', 1),
