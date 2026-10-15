@@ -128,12 +128,13 @@ class AdminController
             $stmt = $pdo->prepare('UPDATE service_categories SET name = ?, description = ? WHERE id = ?');
             $stmt->execute([$name, $description !== '' ? $description : null, $id]);
             $this->log('update_category', 'service_categories', $id);
-            $this->setFlash('Kategoria zaktualizowana.');
+            $this->setFlash('Kategoria zaktualizowana.', 'success');
         } else {
             $stmt = $pdo->prepare('INSERT INTO service_categories (name, description) VALUES (?, ?)');
             $stmt->execute([$name, $description !== '' ? $description : null]);
             $this->log('create_category', 'service_categories', (int)$pdo->lastInsertId());
-            $this->setFlash('Kategoria dodana.');
+            $this->setFlash('Kategoria dodana.', 'success');
+
         }
         header('Location: /admin/kategorie');
         exit;
@@ -149,7 +150,7 @@ class AdminController
             $stmt = $pdo->prepare('DELETE FROM service_categories WHERE id = ?');
             $stmt->execute([$id]);
             $this->log('delete_category', 'service_categories', $id);
-            $this->setFlash('Kategoria usunięta.');
+            $this->setFlash('Kategoria usunięta.', 'success');
         } catch (\PDOException $e) {
             $this->setFlash('Nie można usunąć kategorii, która ma przypisane usługi.');
         }
@@ -185,7 +186,7 @@ class AdminController
 
         $rowsHtml = '';
         foreach ($services as $s) {
-            $statusLabel = (int)$s['active'] ? '<span>aktywna</span>' : '<span>nieaktywna</span>';
+            $statusLabel = (int)$s['active'] ? '<span class="badge on">aktywna</span>' : '<span class="badge off">nieaktywna</span>';
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($s['name']) . '</td>
                 <td>' . htmlspecialchars($s['category_name']) . '</td>
@@ -256,12 +257,12 @@ class AdminController
             $stmt = $pdo->prepare('UPDATE services SET category_id=?, name=?, description=?, duration=?, price=? WHERE id=?');
             $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price, $id]);
             $this->log('update_service', 'services', $id);
-            $this->setFlash('Usługa zaktualizowana.');
+            $this->setFlash('Usługa zaktualizowana.', 'success');
         } else {
             $stmt = $pdo->prepare('INSERT INTO services (category_id, name, description, duration, price, active) VALUES (?, ?, ?, ?, ?, 1)');
             $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price]);
             $this->log('create_service', 'services', (int)$pdo->lastInsertId());
-            $this->setFlash('Usługa dodana.');
+            $this->setFlash('Usługa dodana.', 'success');
         }
         header('Location: /admin/uslugi');
         exit;
@@ -275,7 +276,7 @@ class AdminController
         $stmt = $pdo->prepare('UPDATE services SET active = NOT active WHERE id = ?');
         $stmt->execute([$id]);
         $this->log('toggle_service', 'services', $id);
-        $this->setFlash('Status usługi zmieniony.');
+        $this->setFlash('Status usługi zmieniony.', 'success');
         header('Location: /admin/uslugi');
         exit;
     }
@@ -300,7 +301,7 @@ class AdminController
 
         $rowsHtml = '';
         foreach ($employees as $e) {
-            $statusLabel = (int)$e['active'] ? '<span>aktywny</span>' : '<span>nieaktywny</span>';
+            $statusLabel = (int)$e['active'] ? '<span class="badge on">aktywny</span>' : '<span class="badge off">nieaktywny</span>';
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($e['name'] . ' ' . $e['surname']) . '</td>
                 <td>' . htmlspecialchars($e['email']) . '</td>
@@ -440,7 +441,7 @@ class AdminController
         $stmt->execute([$description !== '' ? $description : null, $active, $id]);
         $this->log('update_employee', 'employees', $id);
 
-        $this->setFlash('Dane pracownika zaktualizowane.');
+        $this->setFlash('Dane pracownika zaktualizowane.', 'success');
         header('Location: /admin/pracownicy?id=' . $id);
         exit;
     }
@@ -465,7 +466,7 @@ class AdminController
         $pdo->commit();
 
         $this->log('update_employee_services', 'employee_services', $employeeId);
-        $this->setFlash('Przypisane usługi zaktualizowane.');
+        $this->setFlash('Przypisane usługi zaktualizowane.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -489,7 +490,7 @@ class AdminController
         $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
         $this->log('add_availability', 'employee_availability', (int)$pdo->lastInsertId());
 
-        $this->setFlash('Dostępność dodana.');
+        $this->setFlash('Dostępność dodana.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -505,7 +506,7 @@ class AdminController
         $stmt->execute([$id]);
         $this->log('delete_availability', 'employee_availability', $id);
 
-        $this->setFlash('Dostępność usunięta.');
+        $this->setFlash('Dostępność usunięta.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -649,7 +650,7 @@ class AdminController
             $pdo->commit();
 
             $this->log('change_reservation_status', 'reservations', $id);
-            $this->setFlash('Status rezerwacji zaktualizowany.');
+            $this->setFlash('Status rezerwacji zaktualizowany.', 'success');
         }
 
         header('Location: /admin/rezerwacje');
@@ -663,7 +664,7 @@ class AdminController
 
         $rowsHtml = '';
         foreach ($users as $u) {
-            $statusLabel = (int)$u['active'] ? '<span>aktywny</span>' : '<span>nieaktywny</span>';
+            $statusLabel = (int)$u['active'] ? '<span class="badge on">aktywny</span>' : '<span class="badge off">nieaktywny</span>';
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($u['name'] . ' ' . $u['surname']) . '</td>
                 <td>' . htmlspecialchars($u['email']) . '</td>
@@ -712,7 +713,7 @@ class AdminController
         $stmt->execute([$id]);
         $this->log('toggle_user', 'users', $id);
 
-        $this->setFlash('Status użytkownika zmieniony.');
+        $this->setFlash('Status użytkownika zmieniony.', 'success');
         header('Location: /admin/uzytkownicy');
         exit;
     }
@@ -724,18 +725,13 @@ class AdminController
         $stmt->execute([(int)$_SESSION['user']['id'], $action, $table, $targetId]);
     }
 
-    private function setFlash(string $message): void
+    private function setFlash(string $message, string $type = 'error'): void
     {
-        $_SESSION['flash'] = $message;
+        setFlash($message, $type);
     }
 
     private function flash(): string
     {
-        if (empty($_SESSION['flash'])) {
-            return '';
-        }
-        $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
-        unset($_SESSION['flash']);
-        return '<p class="error">' . $msg . '</p>';
+        return flash();
     }
 }

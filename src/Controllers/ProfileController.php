@@ -93,7 +93,7 @@ class ProfileController
         $_SESSION['user']['name']    = $name;
         $_SESSION['user']['surname'] = $surname;
 
-        $this->setFlash('Dane zostały zaktualizowane.');
+        $this->setFlash('Dane zostały zaktualizowane.', 'success');
         header('Location: /profil');
         exit;
     }
@@ -140,23 +140,18 @@ class ProfileController
         $stmt = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
         $stmt->execute([$newHash, $userId]);
 
-        $this->setFlash('Hasło zostało zmienione.');
+        $this->setFlash('Hasło zostało zmienione.', 'success');
         header('Location: /profil');
         exit;
     }
 
-    private function setFlash(string $message): void
+    private function setFlash(string $message, string $type = 'error'): void
     {
-        $_SESSION['flash'] = $message;
+        setFlash($message, $type);
     }
 
     private function flash(): string
     {
-        if (empty($_SESSION['flash'])) {
-            return '';
-        }
-        $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
-        unset($_SESSION['flash']);
-        return '<p class="error">' . $msg . '</p>';
+        return flash();
     }
 }

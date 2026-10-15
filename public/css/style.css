@@ -1,4 +1,4 @@
-/* AI motyw ktory dodalem z ciekawosci czy layout php ma sens */
+
 /* ma */
 
 *, *::before, *::after {
@@ -219,4 +219,109 @@ tr:hover td {
     display: flex;
     justify-content: center;
     padding-top: 1.5rem;
+}
+
+
+td form,
+.card form {
+    background: none;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+    max-width: 520px;
+}
+
+.card form[method="get"] {
+    max-width: none;
+}
+
+td select,
+td input {
+    margin-bottom: 0;
+    width: auto;
+}
+
+textarea {
+    min-height: 90px;
+    resize: vertical;
+    font-family: inherit;
+}
+
+
+a.btn:hover {
+    color: white;
+    text-decoration: none;
+}
+
+.btn.secondary,
+button.secondary {
+    background: #64748b;
+}
+
+.btn.secondary:hover,
+button.secondary:hover {
+    background: #475569;
+}
+
+
+button.error,
+button.danger {
+    background: #dc2626;
+    color: white;
+    border: none;
+    margin: 0;
+    padding: 0.65rem 1.25rem;
+}
+
+button.error:hover,
+button.danger:hover {
+    background: #b91c1c;
+}
+
+td .btn,
+td button {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.9rem;
+}
+
+
+.badge {
+    display: inline-block;
+    padding: 0.15rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.badge.on {
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+.badge.off {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+
+.admin-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem;
+    margin: 1.5rem 0;
+}
+
+.admin-stats .card {
+    margin: 0;
+    text-align: center;
+}
+
+.admin-stats h2 {
+    font-size: 2rem;
+    color: #2563eb;
+    margin-bottom: 0.25rem;
+}
+
+.admin-stats p {
+    margin: 0;
 }

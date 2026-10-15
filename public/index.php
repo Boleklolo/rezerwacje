@@ -31,6 +31,7 @@ $router->post('/rezerwacja', [ReservationController::class, 'store']);
 $router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
 $router->get('/profil', [ProfileController::class, 'show']);
 $router->post('/profil', [ProfileController::class, 'update']);
+$router->get('/profil/haslo', [ProfileController::class, 'show']);
 $router->post('/profil/haslo', [ProfileController::class, 'updatePassword']);
 $router->get('/admin', [AdminController::class, 'dashboard']);
 $router->get('/admin/uslugi', [AdminController::class, 'services']);

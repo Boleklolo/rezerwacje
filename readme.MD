@@ -71,7 +71,8 @@ sudo systemctl start mariadb
 
 ### 3. Config
 
-Wpisz dane logowania do `config.php`.
+Wpisz dane logowania do `config.php`.  
+Uwaga: Port moze byc inny w zaleznosci od konfiguracji. U nas jest to 3307
 
 ### 4. Wielkopomna chwila przy której świętujesz albo płaczesz
 
@@ -85,6 +86,8 @@ php -S localhost:8000 -t public
 ![Opa](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/1000003709.jpg?raw=true "wazne")
 
 ---
+
+
 
 ## Jak działa auth + widoki
 *(dla osób, które nigdy nie robiły „prawie-dynamicznych” stron (pokroju reacta lub uzywajacych ejs))*
@@ -180,7 +183,7 @@ A `layout.php` wygląda mniej więcej tak:
 
 - Zamiast w każdym pliku kopiować cały HTML (header + footer + css), piszemy tylko środek strony.
 - Layout jest jeden > CSS, nawigacja i stopka są zawsze takie same.
-- To ta sama idea co EJS / Blade / Twig, tylko zrobiona na piechotę w 10 linijkach bo po co sie za przeproszeniem jebać.
+- To ta sama idea co EJS / Blade / Twig, tylko zrobiona na piechotę w 10 linijkach bo po co sie z tym zabawiać.
 
 **Kiedy dodajesz nową stronę:**
 1. W kontrolerze budujesz string `$content` (albo heredoc)

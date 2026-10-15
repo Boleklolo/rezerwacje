@@ -209,7 +209,7 @@ class AuthController
         );
         $stmt->execute([$name, $surname, $email, $phone, $hash, 'client']);
 
-        $this->setFlash('Konto utworzone. Możesz się zalogować.');
+        $this->setFlash('Konto utworzone. Możesz się zalogować.', 'success');
         header('Location: /login');
         exit;
     }
@@ -244,19 +244,14 @@ class AuthController
         exit;
     }
 
-    private function setFlash(string $message): void
+    private function setFlash(string $message, string $type = 'error'): void
     {
-        $_SESSION['flash'] = $message;
+        setFlash($message, $type);
     }
 
     private function flash(): string
     {
-        if (empty($_SESSION['flash'])) {
-            return '';
-        }
-        $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
-        unset($_SESSION['flash']);
-        return '<p class="error">' . $msg . '</p>';
+        return flash();
     }
 
 }
