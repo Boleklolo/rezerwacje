@@ -31,7 +31,11 @@ class AuthController
                 <label>Hasło<br><input type="password" name="password" required></label><br><br>
                 <button type="submit">Zaloguj</button>
             </form>
-            <p><a href="/register">Nie masz konta? Zarejestruj się</a></p>
+            <p>
+                <a href="/register">Nie masz konta? Zarejestruj się</a>
+                &nbsp;|&nbsp;
+                <a href="/password-reset">Zapomniałeś hasła?</a>
+            </p>
             </div>
             </div>
         ';
@@ -244,19 +248,14 @@ class AuthController
         exit;
     }
 
-    private function setFlash(string $message): void
+    private function setFlash(string $message, string $type = 'error'): void
     {
-        $_SESSION['flash'] = $message;
+        \setFlash($message, $type);
     }
 
     private function flash(): string
     {
-        if (empty($_SESSION['flash'])) {
-            return '';
-        }
-        $msg = htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8');
-        unset($_SESSION['flash']);
-        return '<p class="error">' . $msg . '</p>';
+        return \flash();
     }
 
 }

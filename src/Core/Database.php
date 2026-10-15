@@ -34,7 +34,13 @@ class Database
                 
                 // cos sie zwalilo xd
 
-                die($e); // byl tu jakis komunikat? hmmmm.....
+                $logDir = dirname(__DIR__, 2) . '/storage/logs';
+                    if (!is_dir($logDir)) {
+                        @mkdir($logDir, 0755, true);
+                    }                   
+                    error_log(date('[Y-m-d H:i:s] ') . "DB connection error: " . $e->getMessage() . PHP_EOL, 3, $logDir . '/error.log');
+                    http_response_code(500);
+                    exit('Błąd połączenia z bazą danych. Skontaktuj się z administratorem.');
 
                 // A zostaw tak
                 //TODO: Jak juz skonczysz naprawiac sobie konfiguracje to daj tu tamta skomentowana linie na 32 i wykomentuj stack trace na 37
