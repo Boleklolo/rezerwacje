@@ -2,6 +2,9 @@
 
 use App\Controllers\ProfileController;
 
+require __DIR__ . '/../vendor/autoload.php';
+require __DIR__ . '/../src/helpers.php';
+
 ini_set('display_errors', 0);
 ini_set('display_startup_errors', 0);
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
@@ -24,10 +27,6 @@ session_set_cookie_params([
 ]);
 
 session_start();
-
-require __DIR__ . '/../vendor/autoload.php';
-require __DIR__ . '/../src/helpers.php';
-
 
 use App\Core\Router;
 use App\Controllers\AuthController;

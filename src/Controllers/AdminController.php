@@ -11,7 +11,7 @@ class AdminController
     public function __construct()
     {
         if (!isset($_SESSION['user']) || $_SESSION['user']['role'] !== 'admin') {
-            $this->setFlash('Brak uprawnień administratora.');
+            setFlash('Brak uprawnień administratora.');
             header('Location: /login');
             exit;
         }
@@ -31,7 +31,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Panel administratora</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <div class="admin-stats">
                 <div class="card"><h2>' . $clients . '</h2><p class="text-muted">Klienci</p></div>
                 <div class="card"><h2>' . $employees . '</h2><p class="text-muted">Pracownicy</p></div>
@@ -87,7 +87,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Kategorie usług</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <div class="card">
                 <h2>' . ($editRow ? 'Edytuj kategorię' : 'Nowa kategoria') . '</h2>
                 <form method="post" action="/admin/kategorie/zapisz">
@@ -118,7 +118,7 @@ class AdminController
         $description = trim($_POST['description'] ?? '');
 
         if ($name === '') {
-            $this->setFlash('Nazwa kategorii jest wymagana.');
+            setFlash('Nazwa kategorii jest wymagana.');
             header('Location: /admin/kategorie');
             exit;
         }
@@ -128,12 +128,12 @@ class AdminController
             $stmt = $pdo->prepare('UPDATE service_categories SET name = ?, description = ? WHERE id = ?');
             $stmt->execute([$name, $description !== '' ? $description : null, $id]);
             $this->log('update_category', 'service_categories', $id);
-            $this->setFlash('Kategoria zaktualizowana.', 'success');
+            setFlash('Kategoria zaktualizowana.', 'success');
         } else {
             $stmt = $pdo->prepare('INSERT INTO service_categories (name, description) VALUES (?, ?)');
             $stmt->execute([$name, $description !== '' ? $description : null]);
             $this->log('create_category', 'service_categories', (int)$pdo->lastInsertId());
-            $this->setFlash('Kategoria dodana.', 'success');
+            setFlash('Kategoria dodana.', 'success');
 
         }
         header('Location: /admin/kategorie');
@@ -150,9 +150,9 @@ class AdminController
             $stmt = $pdo->prepare('DELETE FROM service_categories WHERE id = ?');
             $stmt->execute([$id]);
             $this->log('delete_category', 'service_categories', $id);
-            $this->setFlash('Kategoria usunięta.', 'success');
+            setFlash('Kategoria usunięta.', 'success');
         } catch (\PDOException $e) {
-            $this->setFlash('Nie można usunąć kategorii, która ma przypisane usługi.');
+            setFlash('Nie można usunąć kategorii, która ma przypisane usługi.');
         }
         header('Location: /admin/kategorie');
         exit;
@@ -210,7 +210,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Usługi</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <div class="card">
                 <h2>' . ($editRow ? 'Edytuj usługę' : 'Nowa usługa') . '</h2>
                 <form method="post" action="/admin/uslugi/zapisz">
@@ -247,7 +247,7 @@ class AdminController
         $price       = (float)($_POST['price'] ?? 0);
 
         if ($name === '' || $categoryId <= 0 || $duration <= 0 || $price < 0) {
-            $this->setFlash('Wypełnij poprawnie wszystkie pola usługi.');
+            setFlash('Wypełnij poprawnie wszystkie pola usługi.');
             header('Location: /admin/uslugi');
             exit;
         }
@@ -257,12 +257,12 @@ class AdminController
             $stmt = $pdo->prepare('UPDATE services SET category_id=?, name=?, description=?, duration=?, price=? WHERE id=?');
             $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price, $id]);
             $this->log('update_service', 'services', $id);
-            $this->setFlash('Usługa zaktualizowana.', 'success');
+            setFlash('Usługa zaktualizowana.', 'success');
         } else {
             $stmt = $pdo->prepare('INSERT INTO services (category_id, name, description, duration, price, active) VALUES (?, ?, ?, ?, ?, 1)');
             $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price]);
             $this->log('create_service', 'services', (int)$pdo->lastInsertId());
-            $this->setFlash('Usługa dodana.', 'success');
+            setFlash('Usługa dodana.', 'success');
         }
         header('Location: /admin/uslugi');
         exit;
@@ -276,7 +276,7 @@ class AdminController
         $stmt = $pdo->prepare('UPDATE services SET active = NOT active WHERE id = ?');
         $stmt->execute([$id]);
         $this->log('toggle_service', 'services', $id);
-        $this->setFlash('Status usługi zmieniony.', 'success');
+        setFlash('Status usługi zmieniony.', 'success');
         header('Location: /admin/uslugi');
         exit;
     }
@@ -314,7 +314,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Pracownicy</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <table>
                 <tr><th>Imię i nazwisko</th><th>E-mail</th><th>Status</th><th>Akcje</th></tr>
                 ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="4">Brak pracowników.</td></tr>') . '
@@ -333,7 +333,7 @@ class AdminController
             if ((int)$e['id'] === $employeeId) { $employee = $e; break; }
         }
         if (!$employee) {
-            $this->setFlash('Nie znaleziono pracownika.');
+            setFlash('Nie znaleziono pracownika.');
             header('Location: /admin/pracownicy');
             exit;
         }
@@ -383,7 +383,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>' . htmlspecialchars($employee['name'] . ' ' . $employee['surname']) . '</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
 
             <div class="card">
                 <h2>Dane pracownika</h2>
@@ -441,7 +441,7 @@ class AdminController
         $stmt->execute([$description !== '' ? $description : null, $active, $id]);
         $this->log('update_employee', 'employees', $id);
 
-        $this->setFlash('Dane pracownika zaktualizowane.', 'success');
+        setFlash('Dane pracownika zaktualizowane.', 'success');
         header('Location: /admin/pracownicy?id=' . $id);
         exit;
     }
@@ -466,7 +466,7 @@ class AdminController
         $pdo->commit();
 
         $this->log('update_employee_services', 'employee_services', $employeeId);
-        $this->setFlash('Przypisane usługi zaktualizowane.', 'success');
+        setFlash('Przypisane usługi zaktualizowane.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -480,7 +480,7 @@ class AdminController
         $endTime    = $_POST['end_time'] ?? '';
 
         if ($startTime === '' || $endTime === '' || $startTime >= $endTime) {
-            $this->setFlash('Nieprawidłowy zakres godzin.');
+            setFlash('Nieprawidłowy zakres godzin.');
             header('Location: /admin/pracownicy?id=' . $employeeId);
             exit;
         }
@@ -490,7 +490,7 @@ class AdminController
         $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
         $this->log('add_availability', 'employee_availability', (int)$pdo->lastInsertId());
 
-        $this->setFlash('Dostępność dodana.', 'success');
+        setFlash('Dostępność dodana.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -506,7 +506,7 @@ class AdminController
         $stmt->execute([$id]);
         $this->log('delete_availability', 'employee_availability', $id);
 
-        $this->setFlash('Dostępność usunięta.', 'success');
+        setFlash('Dostępność usunięta.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
     }
@@ -599,7 +599,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Rezerwacje</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <div class="card">
                 <form method="get" action="/admin/rezerwacje" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end">
                     <label>Data<br><input type="date" name="date" value="' . htmlspecialchars($filterDate) . '"></label><br><br>
@@ -632,7 +632,7 @@ class AdminController
         $oldStatusId = $stmt->fetchColumn();
 
         if ($oldStatusId === false) {
-            $this->setFlash('Nie znaleziono rezerwacji.');
+            setFlash('Nie znaleziono rezerwacji.');
             header('Location: /admin/rezerwacje');
             exit;
         }
@@ -650,7 +650,7 @@ class AdminController
             $pdo->commit();
 
             $this->log('change_reservation_status', 'reservations', $id);
-            $this->setFlash('Status rezerwacji zaktualizowany.', 'success');
+            setFlash('Status rezerwacji zaktualizowany.', 'success');
         }
 
         header('Location: /admin/rezerwacje');
@@ -684,7 +684,7 @@ class AdminController
             <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
             <div>
             <h1>Użytkownicy</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <table>
                 <tr><th>Imię i nazwisko</th><th>E-mail</th><th>Rola</th><th>Status</th><th>Akcje</th></tr>
                 ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="5">Brak użytkowników.</td></tr>') . '
@@ -703,7 +703,7 @@ class AdminController
 
         $adminId = (int)$_SESSION['user']['id'];
         if ($id === $adminId) {
-            $this->setFlash('Nie możesz dezaktywować własnego konta.');
+            setFlash('Nie możesz dezaktywować własnego konta.');
             header('Location: /admin/uzytkownicy');
             exit;
         }
@@ -713,7 +713,7 @@ class AdminController
         $stmt->execute([$id]);
         $this->log('toggle_user', 'users', $id);
 
-        $this->setFlash('Status użytkownika zmieniony.', 'success');
+        setFlash('Status użytkownika zmieniony.', 'success');
         header('Location: /admin/uzytkownicy');
         exit;
     }
@@ -723,15 +723,5 @@ class AdminController
         $pdo = Database::get();
         $stmt = $pdo->prepare('INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES (?, ?, ?, ?)');
         $stmt->execute([(int)$_SESSION['user']['id'], $action, $table, $targetId]);
-    }
-
-    private function setFlash(string $message, string $type = 'error'): void
-    {
-        setFlash($message, $type);
-    }
-
-    private function flash(): string
-    {
-        return flash();
     }
 }

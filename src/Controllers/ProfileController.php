@@ -11,7 +11,7 @@ class ProfileController
     public function __construct()
     {
         if (!isset($_SESSION['user'])) {
-            $this->setFlash('Musisz być zalogowany, aby zobaczyć swoje konto.');
+            setFlash('Musisz być zalogowany, aby zobaczyć swoje konto.');
             header('Location: /login');
             exit;
         }
@@ -30,7 +30,7 @@ class ProfileController
             <div class="auth-wrapper">
             <div>
             <h1>Moje konto</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <form method="post" action="/profil">
                 ' . csrfField() . '
                 <label>Imię<br>
@@ -78,9 +78,10 @@ class ProfileController
         $name    = trim($_POST['name'] ?? '');
         $surname = trim($_POST['surname'] ?? '');
         $phone   = trim($_POST['phone'] ?? '');
+        $errors = validateUserFields($name, $surname, $phone);
 
-        if ($name === '' || $surname === '') {
-            $this->setFlash('Imię i nazwisko są wymagane.');
+        if ($errors) {
+            setFlash(implode(' ', $errors));
             header('Location: /profil');
             exit;
         }
@@ -93,7 +94,7 @@ class ProfileController
         $_SESSION['user']['name']    = $name;
         $_SESSION['user']['surname'] = $surname;
 
-        $this->setFlash('Dane zostały zaktualizowane.', 'success');
+        setFlash('Dane zostały zaktualizowane.', 'success');
         header('Location: /profil');
         exit;
     }
@@ -108,19 +109,21 @@ class ProfileController
         $newPasswordConfirm  = $_POST['new_password_confirm'] ?? '';
 
         if ($currentPassword === '' || $newPassword === '' || $newPasswordConfirm === '') {
-            $this->setFlash('Wypełnij wszystkie pola.');
+            setFlash('Wypełnij wszystkie pola.');
             header('Location: /profil');
             exit;
         }
 
         if ($newPassword !== $newPasswordConfirm) {
-            $this->setFlash('Nowe hasła nie są takie same.');
+            setFlash('Nowe hasła nie są takie same.');
             header('Location: /profil');
             exit;
         }
 
-        if (strlen($newPassword) < 6) {
-            $this->setFlash('Nowe hasło musi mieć co najmniej 6 znaków.');
+        $errors = validatePassword($newPassword);
+
+        if ($errors) {
+            setFlash(implode(' ', $errors));
             header('Location: /profil');
             exit;
         }
@@ -131,7 +134,13 @@ class ProfileController
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$user || !password_verify($currentPassword, $user['password'])) {
-            $this->setFlash('Aktualne hasło jest nieprawidłowe.');
+            setFlash('Aktualne hasło jest nieprawidłowe.');
+            header('Location: /profil');
+            exit;
+        }
+
+        if (password_verify($newPassword, $user['password'])) {
+            setFlash('Nowe hasło musi różnić się od aktualnego.');
             header('Location: /profil');
             exit;
         }
@@ -139,19 +148,9 @@ class ProfileController
         $newHash = password_hash($newPassword, PASSWORD_ARGON2ID);
         $stmt = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
         $stmt->execute([$newHash, $userId]);
-
-        $this->setFlash('Hasło zostało zmienione.', 'success');
+        session_regenerate_id(true);
+        setFlash('Hasło zostało zmienione.', 'success');
         header('Location: /profil');
         exit;
-    }
-
-    private function setFlash(string $message, string $type = 'error'): void
-    {
-        setFlash($message, $type);
-    }
-
-    private function flash(): string
-    {
-        return flash();
     }
 }

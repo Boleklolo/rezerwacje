@@ -24,7 +24,7 @@ class AuthController
             <div class="auth-wrapper">
             <div>
             <h1>Logowanie</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <form method="post" action="/login">
                 ' . csrfField() . '
                 <label>E-mail<br><input type="email" name="email" required></label><br><br>
@@ -56,26 +56,26 @@ class AuthController
             <div class="auth-wrapper">
             <div>
             <h1>Rejestracja</h1>
-            ' . $this->flash() . '
+            ' . flash() . '
             <form method="post" action="/register">
                 ' . csrfField() . '
                 <label>Imię<br>
-                    <input type="text" name="name" required>
+                    <input type="text" name="name" required maxlength="60">
                 </label><br><br>
                 <label>Nazwisko<br>
-                    <input type="text" name="surname" required>
+                    <input type="text" name="surname" required maxlength="60">
                 </label><br><br>
                 <label>E-mail<br>
-                    <input type="email" name="email" required>
+                    <input type="email" name="email" required maxlength="120">
                 </label><br><br>
                 <label>Telefon<br>
-                    <input type="text" name="phone">
+                    <input type="text" name="phone" maxlength="20">
                 </label><br><br>
                 <label>Hasło<br>
-                    <input type="password" name="password" required minlength="6">
+                    <input type="password" name="password" required minlength="8" maxlength="200">
                 </label><br><br>
                 <label>Powtórz hasło<br>
-                    <input type="password" name="password_confirm" required>
+                    <input type="password" name="password_confirm" required maxlength="200">
                 </label><br><br>
                 <button type="submit">Zarejestruj</button>
             </form>
@@ -99,7 +99,7 @@ class AuthController
         }
 
         if (time() < $_SESSION['login_blocked_until']) {
-            $this->setFlash('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilka minut.');
+            setFlash('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilka minut.');
             header('Location: /login');
             exit;
         }
@@ -108,7 +108,7 @@ class AuthController
         $password = $_POST['password'] ?? '';
 
         if ($email === '' || $password === '') {
-            $this->setFlash('Podaj e-mail i hasło.');
+            setFlash('Podaj e-mail i hasło.');
             header('Location: /login');
             exit;
         }
@@ -124,17 +124,17 @@ class AuthController
             if ($_SESSION['login_attempts'] >= 5) {
                 $_SESSION['login_blocked_until'] = time() + 300;
                 $_SESSION['login_attempts']      = 0;
-                $this->setFlash('Zbyt wiele nieudanych prób. Konto zablokowane na 5 minut.');
+                setFlash('Zbyt wiele nieudanych prób. Konto zablokowane na 5 minut.');
                 header('Location: /login');
                 exit;
             }
-            $this->setFlash('Nieprawidłowy e-mail lub hasło.');
+            setFlash('Nieprawidłowy e-mail lub hasło.');
             header('Location: /login');
             exit;
         }
 
         if (!(int)$user['active']) {
-            $this->setFlash('Konto jest nieaktywne.');
+            setFlash('Konto jest nieaktywne.');
             header('Location: /login');
             exit;
         }
@@ -169,26 +169,15 @@ class AuthController
         $passwordConfirm  = $_POST['password_confirm'] ?? '';
 
         // Walidacja po stronie serwera (TAK W PDFIE !!!!!! TUTAJ!!!!)
-        if ($name === '' || $surname === '' || $email === '' || $password === '') {
-            $this->setFlash('Wypełnij wszystkie wymagane pola.');
-            header('Location: /register');
-            exit;
-        }
-
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->setFlash('Nieprawidłowy adres e-mail.');
-            header('Location: /register');
-            exit;
-        }
+        $errors = validateUserFields($name, $surname, $phone, $email);
+        $errors = array_merge($errors, validatePassword($password));
 
         if ($password !== $passwordConfirm) {
-            $this->setFlash('Hasła nie są takie same.');
-            header('Location: /register');
-            exit;
+            $errors[] = 'Hasła nie są takie same.';
         }
 
-        if (strlen($password) < 6) {
-            $this->setFlash('Hasło musi mieć co najmniej 6 znaków.');
+        if ($errors) {
+            setFlash(implode(' ', $errors));
             header('Location: /register');
             exit;
         }
@@ -199,7 +188,7 @@ class AuthController
         $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
         $stmt->execute([$email]);
         if ($stmt->fetch()) {
-            $this->setFlash('Ten e-mail jest już zajęty.');
+            setFlash('Ten e-mail jest już zajęty.');
             header('Location: /register');
             exit;
         }
@@ -211,9 +200,9 @@ class AuthController
             'INSERT INTO users (name, surname, email, phone, password, role, active, created_at)
              VALUES (?, ?, ?, ?, ?, ?, 1, NOW())'
         );
-        $stmt->execute([$name, $surname, $email, $phone, $hash, 'client']);
+        $stmt->execute([$name, $surname, $email, $phone !== '' ? $phone : null, $hash, 'client']);
 
-        $this->setFlash('Konto utworzone. Możesz się zalogować.', 'success');
+        setFlash('Konto utworzone. Możesz się zalogować.', 'success');
         header('Location: /login');
         exit;
     }
@@ -247,15 +236,4 @@ class AuthController
         };
         exit;
     }
-
-    private function setFlash(string $message, string $type = 'error'): void
-    {
-        \setFlash($message, $type);
-    }
-
-    private function flash(): string
-    {
-        return \flash();
-    }
-
 }

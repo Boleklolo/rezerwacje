@@ -11,6 +11,7 @@ class PasswordResetController
         $content = '
             <div class="auth-wrapper"><div>
             <h1>Reset hasła</h1>
+                ' . flash() . '
             <form method="post" action="/password-reset/request">
                 ' . csrfField() . '
                 <label>E-mail<br><input type="email" name="email" required></label><br><br>
@@ -68,11 +69,12 @@ class PasswordResetController
         $content = '
             <div class="auth-wrapper"><div>
             <h1>Ustaw nowe hasło</h1>
+                ' . flash() . '
             <form method="post" action="/password-reset/confirm">
                 ' . csrfField() . '
                 <input type="hidden" name="token" value="' . htmlspecialchars($token) . '">
-                <label>Nowe hasło<br><input type="password" name="password" required minlength="6"></label><br><br>
-                <label>Powtórz hasło<br><input type="password" name="password_confirm" required minlength="6"></label><br><br>
+                <label>Nowe hasło<br><input type="password" name="password" required minlength="8" maxlength="200"></label><br><br>
+                <label>Powtórz hasło<br><input type="password" name="password_confirm" required minlength="8" maxlength="200"></label><br><br>
                 <button type="submit">Zapisz</button>
             </form>
             </div></div>
@@ -88,9 +90,21 @@ class PasswordResetController
         $password = $_POST['password'] ?? '';
         $passwordConfirm = $_POST['password_confirm'] ?? '';
 
-        if ($token === '' || $password === '' || $password !== $passwordConfirm) {
-            setFlash('Błędne dane', 'error');
+        if ($token === '') {
+            setFlash('Brak tokenu resetującego.', 'error');
             header('Location: /password-reset');
+            exit;
+        }
+
+        $errors = validatePassword($password);
+
+        if ($password !== $passwordConfirm) {
+            $errors[] = 'Hasła nie są takie same.';
+        }
+
+        if ($errors) {
+            setFlash(implode(' ', $errors), 'error');
+            header('Location: /password-reset/confirm?token=' . urlencode($token));
             exit;
         }
 
