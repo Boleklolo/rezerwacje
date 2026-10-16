@@ -2,6 +2,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS admin_logs;
+DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS reservation_status_history;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS reservation_statuses;
@@ -182,6 +183,16 @@ CREATE TABLE IF NOT EXISTS password_resets (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_pw_token ON password_resets(token);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(120) NOT NULL,
+    ip VARCHAR(45) NOT NULL,
+    attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_attempts_email ON login_attempts(email, attempted_at);
+CREATE INDEX idx_attempts_ip ON login_attempts(ip, attempted_at);
 
 INSERT INTO users (name, surname, email, password, phone, role, active) VALUES
 ('Piotr', 'Zawadzki', 'admin@pcserwis.pl', '$argon2id$v=19$m=65536,t=4,p=1$TW0zc0dRLjNiblNza0pKWA$tAykZkEYIiJB6hGT9HDMu5ei7VDApXsTYQTCXtd1EAE', '600100100', 'admin', 1),

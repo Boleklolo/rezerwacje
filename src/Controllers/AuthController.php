@@ -92,18 +92,6 @@ class AuthController
     {
         validateCsrf();
 
-        // Limit prob logowania - blokada po 5 nieudanych probach na 5 minut
-        if (!isset($_SESSION['login_attempts'])) {
-            $_SESSION['login_attempts']      = 0;
-            $_SESSION['login_blocked_until'] = 0;
-        }
-
-        if (time() < $_SESSION['login_blocked_until']) {
-            setFlash('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilka minut.');
-            header('Location: /login');
-            exit;
-        }
-
         $email    = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
 
@@ -113,34 +101,47 @@ class AuthController
             exit;
         }
 
-        $pdo = Database::get();
+        $emailKey = mb_strtolower(mb_substr($email, 0, 120));
+        $ip       = $_SERVER['REMOTE_ADDR'] ?? '';
+        $pdo      = Database::get();
+
+        // Limit prob logowania - blokada po 5 nieudanych probach z jednego e-maila (lub 20 z jednego IP) na 5 minut
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND attempted_at > (NOW() - INTERVAL 5 MINUTE)');
+        $stmt->execute([$emailKey]);
+        $attemptsByEmail = (int)$stmt->fetchColumn();
+
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND attempted_at > (NOW() - INTERVAL 5 MINUTE)');
+        $stmt->execute([$ip]);
+        $attemptsByIp = (int)$stmt->fetchColumn();
+
+        if ($attemptsByEmail >= 5 || $attemptsByIp >= 20) {
+            setFlash('Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za 5 minut.');
+            header('Location: /login');
+            exit;
+        }
+        
         $stmt = $pdo->prepare('SELECT id, name, surname, email, password, role, active FROM users WHERE email = ? LIMIT 1');
         $stmt->execute([$email]);
         $user = $stmt->fetch();
 
         // Weryfikacja hasla
         if (!$user || !password_verify($password, $user['password'])) {
-            $_SESSION['login_attempts']++;
-            if ($_SESSION['login_attempts'] >= 5) {
-                $_SESSION['login_blocked_until'] = time() + 300;
-                $_SESSION['login_attempts']      = 0;
-                setFlash('Zbyt wiele nieudanych prób. Konto zablokowane na 5 minut.');
-                header('Location: /login');
-                exit;
-            }
-            setFlash('Nieprawidłowy e-mail lub hasło.');
-            header('Location: /login');
-            exit;
-        }
+            $stmt = $pdo->prepare('INSERT INTO login_attempts (email, ip) VALUES (?, ?)');
+            $stmt->execute([$emailKey, $ip]);
 
-        if (!(int)$user['active']) {
-            setFlash('Konto jest nieaktywne.');
+            if ($attemptsByEmail + 1 >= 5) {
+                setFlash('Zbyt wiele nieudanych prób. Logowanie zablokowane na 5 minut.');
+            } else {
+                setFlash('Nieprawidłowy e-mail lub hasło.');
+            }
             header('Location: /login');
             exit;
         }
 
         // Udane logowanie - reset licznika
-        $_SESSION['login_attempts'] = 0;
+        $stmt = $pdo->prepare('DELETE FROM login_attempts WHERE email = ?');
+        $stmt->execute([$emailKey]);
+        $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 1 DAY)');
 
         // regeneracja sesji po zalogowaniu - taka magiczna sztuczka
         session_regenerate_id(true);
