@@ -28,6 +28,31 @@ session_set_cookie_params([
 
 session_start();
 
+// Wygasniecie sesji po 30 minutach bezczynnosci
+if (isset($_SESSION['last_activity']) && time() - $_SESSION['last_activity'] > 1800) {
+    $_SESSION = [];
+    session_destroy();
+    session_start();
+    setFlash('Sesja wygasła. Zaloguj się ponownie.');
+}
+$_SESSION['last_activity'] = time();
+
+// Dezaktywowane konto i zmiana roli
+if (isset($_SESSION['user'])) {
+    $stmt = \App\Core\Database::get()->prepare('SELECT role, active FROM users WHERE id = ?');
+    $stmt->execute([(int)$_SESSION['user']['id']]);
+    $current = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$current || !(int)$current['active']) {
+        $_SESSION = [];
+        session_destroy();
+        session_start();
+        setFlash('Twoje konto jest nieaktywne.');
+    } else {
+        $_SESSION['user']['role'] = $current['role'];
+    }
+}
+
 use App\Core\Router;
 use App\Controllers\AuthController;
 use App\Controllers\ReservationController;

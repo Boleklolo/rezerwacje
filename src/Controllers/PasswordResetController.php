@@ -46,7 +46,7 @@ class PasswordResetController
             $expires = date('Y-m-d H:i:s', time() + 3600);
 
             $stmtIns = $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, ?)');
-            $stmtIns->execute([(int)$user['id'], $token, $expires]);
+            $stmtIns->execute([(int)$user['id'], hash('sha256', $token), $expires]);
 
             $link = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http')
                 . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
@@ -110,7 +110,7 @@ class PasswordResetController
 
         $pdo = Database::get();
         $stmt = $pdo->prepare('SELECT user_id, expires_at FROM password_resets WHERE token = ? LIMIT 1');
-        $stmt->execute([$token]);
+        $stmt->execute([hash('sha256', $token)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$row || strtotime($row['expires_at']) < time()) {

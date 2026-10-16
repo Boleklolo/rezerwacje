@@ -105,7 +105,7 @@ Cała logika siedzi w `AuthController`.
    - czy email nie jest już zajęty
 3. Hasło jest hashowane przez `password_hash()` (nigdy nie trzymamy plain textu)
 4. Zapisujemy użytkownika z rolą `client`
-5. Przekierowanie na `/login` z komunikatem „Konto utworzone” (wgl chyba jest czerwone z jakiegos powodu)
+5. Przekierowanie na `/login` z komunikatem „Konto utworzone”
 
 **Logowanie (`/login`)**
 1. Użytkownik podaje email + hasło
@@ -190,6 +190,18 @@ A `layout.php` wygląda mniej więcej tak:
 2. Wywołujesz `view('Tytuł strony', $content)`
 3. Tyle.
 
+## Konta testowe
+
+| Rola | E-mail | Hasło |
+|---|---|---|
+| Administrator | admin@pcserwis.pl | admin123 |
+| Pracownik | tomasz.krawczyk@pcserwis.pl | pracownik1 |
+| Pracownik | adam.lewandowski@pcserwis.pl | pracownik2 |
+| Pracownik | karol.majewski@pcserwis.pl | pracownik3 |
+| Pracownik | ewa.baran@pcserwis.pl | pracownik4 |
+| Klient | michal.klient@example.com | klient1 |
+| Klient | ola.klient@example.com | klient2 |
+| Klient | kamil.klient@example.com | klient3 |
 
 ## Ciekawostka jak ktoś pisze readme w VSC
 ### Możesz wcisnąć CTRL + SHIFT + V aby zobaczyć podgląd markdown
