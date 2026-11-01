@@ -81,6 +81,7 @@ p {
 }
 
 form {
+    width: 100%;
     background: white;
     padding: 1.75rem;
     border-radius: 12px;
@@ -101,6 +102,7 @@ input[type="password"],
 input[type="date"],
 input[type="time"],
 input[type="number"],
+input[type="search"],
 select,
 textarea {
     width: 100%;
@@ -120,35 +122,45 @@ textarea:focus {
     box-shadow: 0 0 0 3px rgb(37 99 235 / 0.15);
 }
 
+input[type="checkbox"] {
+    width: auto;
+    margin: 0 0.45rem 0 0;
+    accent-color: #2563eb;
+    vertical-align: middle;
+}
+
 button,
 .btn {
     display: inline-block;
     background: #2563eb;
     color: white;
     border: none;
-    padding: 0.65rem 1.25rem;
+    padding: 0.55rem 1rem;
     border-radius: 8px;
-    font-size: 1rem;
+    font-size: 0.95rem;
+    font-family: inherit;
     font-weight: 500;
+    line-height: 1.5;
+    text-align: center;
     cursor: pointer;
     transition: background 0.15s;
 }
 
-button:hover,
-.btn:hover {
+button:not(:disabled):hover,
+.btn:not([aria-disabled="true"]):hover {
     background: #1d4ed8;
 }
 
-button.secondary {
-    background: #64748b;
+button:focus-visible,
+.btn:focus-visible {
+    outline: 3px solid rgb(37 99 235 / 0.35);
+    outline-offset: 2px;
 }
 
-button.danger {
-    background: #dc2626;
-}
-
-button.danger:hover {
-    background: #b91c1c;
+button:disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .card {
@@ -189,20 +201,23 @@ tr:hover td {
     background: #f8fafc;
 }
 
-.flash, .error, .success {
+p.flash,
+p.error,
+p.success {
     padding: 0.85rem 1rem;
     border-radius: 8px;
     margin-bottom: 1.25rem;
     font-weight: 500;
 }
 
-.error, .flash {
+p.error,
+p.flash {
     background: #fef2f2;
     color: #b91c1c;
     border: 1px solid #fecaca;
 }
 
-.success {
+p.success {
     background: #f0fdf4;
     color: #15803d;
     border: 1px solid #bbf7d0;
@@ -228,11 +243,53 @@ td form,
     padding: 0;
     box-shadow: none;
     border-radius: 0;
-    max-width: 520px;
+    max-width: none;
+}
+
+td form {
+    width: auto;
+}
+
+.card form,
+form.card {
+    width: 100%;
+}
+
+form.card {
+    max-width: none;
 }
 
 .card form[method="get"] {
     max-width: none;
+    width: 100%;
+}
+
+form.card,
+.card form[method="get"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem 1rem;
+}
+
+form.card > label,
+.card form[method="get"] > label {
+    flex: 1 1 180px;
+    margin: 0;
+}
+
+form.card > label input,
+form.card > label select,
+.card form[method="get"] > label input,
+.card form[method="get"] > label select {
+    margin-bottom: 0;
+}
+
+form.card > button,
+.card form[method="get"] > button,
+form.card > .btn,
+.card form[method="get"] > .btn {
+    flex: 0 0 auto;
 }
 
 td select,
@@ -256,6 +313,7 @@ a.btn:hover {
 .btn.secondary,
 button.secondary {
     background: #64748b;
+    color: white;
 }
 
 .btn.secondary:hover,
@@ -263,27 +321,20 @@ button.secondary:hover {
     background: #475569;
 }
 
-
+.btn.error,
+.btn.danger,
 button.error,
 button.danger {
     background: #dc2626;
     color: white;
-    border: none;
-    margin: 0;
-    padding: 0.65rem 1.25rem;
 }
 
+.btn.error:hover,
+.btn.danger:hover,
 button.error:hover,
 button.danger:hover {
     background: #b91c1c;
 }
-
-td .btn,
-td button {
-    padding: 0.4rem 0.8rem;
-    font-size: 0.9rem;
-}
-
 
 .badge {
     display: inline-block;
@@ -304,6 +355,67 @@ td button {
 }
 
 
+.admin-page {
+    width: 100%;
+    padding: 1rem 0;
+}
+
+.admin-page h1 {
+    margin-bottom: 1.5rem;
+    font-size: 2rem;
+    letter-spacing: -0.03em;
+}
+
+.admin-page .card {
+    margin-bottom: 1.25rem;
+    border: 1px solid #e2e8f0;
+}
+
+.admin-page table {
+    margin: 1rem 0 1.5rem;
+    border: 1px solid #e2e8f0;
+}
+
+.admin-page th {
+    padding-top: 0.9rem;
+    padding-bottom: 0.9rem;
+    background: #eaf0f8;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.admin-page td {
+    vertical-align: middle;
+}
+
+.admin-page .admin-date,
+.admin-page .admin-time,
+.admin-page .admin-price,
+.admin-page .admin-number {
+    white-space: nowrap;
+}
+
+.admin-page .admin-time {
+    color: #64748b;
+    font-size: 0.9rem;
+}
+
+.admin-page tr:hover td {
+    background: #f1f5f9;
+}
+
+.admin-page .admin-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+    padding: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: white;
+}
+
 .admin-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -314,6 +426,14 @@ td button {
 .admin-stats .card {
     margin: 0;
     text-align: center;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #2563eb;
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.admin-stats .card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px -6px rgb(15 23 42 / 0.16);
 }
 
 .admin-stats h2 {
@@ -324,4 +444,52 @@ td button {
 
 .admin-stats p {
     margin: 0;
+}
+
+.admin-dashboard-title {
+    margin: 1.75rem 0 0.75rem;
+    font-size: 1.2rem;
+}
+
+.admin-dashboard .admin-dashboard-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 0;
+}
+
+.admin-dashboard-nav .btn {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0.55rem 0.75rem;
+    text-align: center;
+}
+
+@media (max-width: 700px) {
+    .admin-page {
+        padding: 0.5rem 0;
+    }
+
+    .admin-page h1 {
+        font-size: 1.65rem;
+    }
+
+    .admin-page table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .admin-dashboard .admin-dashboard-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 420px) {
+    .admin-dashboard .admin-dashboard-nav {
+        grid-template-columns: 1fr;
+    }
 }
