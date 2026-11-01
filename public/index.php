@@ -84,6 +84,7 @@ $router->get('/admin', [AdminController::class, 'dashboard']);
 $router->get('/admin/uslugi', [AdminController::class, 'services']);
 $router->post('/admin/uslugi/zapisz', [AdminController::class, 'serviceStore']);
 $router->post('/admin/uslugi/przelacz', [AdminController::class, 'serviceToggle']);
+$router->post('/admin/uslugi/usun', [AdminController::class, 'serviceDelete']);
 $router->get('/admin/kategorie', [AdminController::class, 'categories']);
 $router->post('/admin/kategorie/zapisz', [AdminController::class, 'categoryStore']);
 $router->post('/admin/kategorie/usun', [AdminController::class, 'categoryDelete']);

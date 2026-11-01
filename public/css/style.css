@@ -371,6 +371,103 @@ button.danger:hover {
     border: 1px solid #e2e8f0;
 }
 
+.admin-page .card h2 {
+    margin-bottom: 1rem;
+}
+
+.admin-page .card form:not(.admin-filter-form) {
+    max-width: none;
+}
+
+.admin-page .admin-filter-form {
+    display: flex;
+    width: 100%;
+    max-width: none;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+}
+
+.admin-page .admin-filter-form label {
+    flex: 1 1 11rem;
+    margin: 0;
+}
+
+.admin-page .admin-filter-form input,
+.admin-page .admin-filter-form select {
+    margin-bottom: 0;
+}
+
+.admin-page .card.admin-filter-form {
+    padding: 1.5rem;
+}
+
+.admin-page .admin-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+}
+
+.admin-page .admin-actions > .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #2563eb;
+    color: white;
+    line-height: 1.5;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.9rem;
+}
+
+.admin-page .admin-actions > .btn:hover {
+    background: #1d4ed8;
+}
+
+.admin-page .admin-actions button {
+    min-height: 2.5rem;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.9rem;
+}
+
+.admin-page .admin-inline-form {
+    display: flex;
+    width: auto;
+    max-width: none;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.admin-page .admin-inline-form select {
+    width: auto;
+    min-width: 9rem;
+    margin: 0;
+}
+
+.admin-page .admin-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    font-weight: 400;
+}
+
+.admin-page .admin-checkbox-label input {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.admin-page button,
+.admin-page .btn {
+    min-height: 2.5rem;
+    white-space: nowrap;
+}
+
 .admin-page table {
     margin: 1rem 0 1.5rem;
     border: 1px solid #e2e8f0;

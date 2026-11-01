@@ -28,7 +28,7 @@ class AdminController
         $todayRes  = $pdo->query("SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()")->fetchColumn();
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page admin-dashboard">
             <div>
             <h1>Panel administratora</h1>
             ' . flash() . '
@@ -39,13 +39,17 @@ class AdminController
                 <div class="card"><h2>' . $totalRes . '</h2><p class="text-muted">Wszystkie rezerwacje</p></div>
                 <div class="card"><h2>' . $todayRes . '</h2><p class="text-muted">Rezerwacje na dziś</p></div>
             </div>
-            <div class="admin-nav" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem;">
+            <h2 class="admin-dashboard-title">Zarządzanie</h2>
+            <nav class="admin-nav admin-dashboard-nav" aria-label="Zarządzanie panelem">
                 <a class="btn" href="/admin/kategorie">Kategorie</a>
                 <a class="btn" href="/admin/uslugi">Usługi</a>
                 <a class="btn" href="/admin/pracownicy">Pracownicy</a>
                 <a class="btn" href="/admin/rezerwacje">Rezerwacje</a>
                 <a class="btn" href="/admin/uzytkownicy">Użytkownicy</a>
-            </div>
+                <a class="btn" href="/admin/urlopy">Urlopy i dni wolne</a>
+                <a class="btn" href="/admin/historia">Historia zmian</a>
+                <a class="btn" href="/admin/logi">Log administratora</a>
+            </nav>
             </div>
             </div>
         ';
@@ -71,9 +75,9 @@ class AdminController
                 <td>' . htmlspecialchars($r['name']) . '</td>
                 <td>' . htmlspecialchars($r['description'] ?? '') . '</td>
                 <td>
-                    <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <div class="admin-actions">
                         <a class="btn secondary" href="/admin/kategorie?edit=' . (int)$r['id'] . '">Edytuj</a>
-                        <form method="post" action="/admin/kategorie/usun" style="margin:0;" onsubmit="return confirm(\'Usunąć kategorię ' . htmlspecialchars(addslashes($r['name'])) . '?\');">
+                        <form method="post" action="/admin/kategorie/usun" class="admin-inline-form" onsubmit="return confirm(\'Usunąć kategorię ' . htmlspecialchars(addslashes($r['name'])) . '?\');">
                             ' . csrfField() . '
                             <input type="hidden" name="id" value="' . (int)$r['id'] . '">
                             <button type="submit" class="error">Usuń</button>
@@ -84,7 +88,7 @@ class AdminController
         }
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>Kategorie usług</h1>
             ' . flash() . '
@@ -93,8 +97,8 @@ class AdminController
                 <form method="post" action="/admin/kategorie/zapisz">
                     ' . csrfField() . '
                     <input type="hidden" name="id" value="' . ($editRow ? (int)$editRow['id'] : '') . '">
-                    <label>Nazwa<br><input type="text" name="name" value="' . htmlspecialchars($editRow['name'] ?? '') . '" required></label><br><br>
-                    <label>Opis<br><textarea name="description">' . htmlspecialchars($editRow['description'] ?? '') . '</textarea></label><br><br>
+                    <label>Nazwa<br><input type="text" name="name" maxlength="80" value="' . htmlspecialchars($editRow['name'] ?? '') . '" required></label>
+                    <label>Opis<br><textarea name="description">' . htmlspecialchars($editRow['description'] ?? '') . '</textarea></label>
                     <button type="submit">' . ($editRow ? 'Zapisz zmiany' : 'Dodaj kategorię') . '</button>
                     ' . ($editRow ? '<a class="btn secondary" href="/admin/kategorie">Anuluj</a>' : '') . '
                 </form>
@@ -113,28 +117,50 @@ class AdminController
     public function categoryStore(): void
     {
         validateCsrf();
-        $id          = (int)($_POST['id'] ?? 0);
-        $name        = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $rawName = $_POST['name'] ?? '';
+        $rawDescription = $_POST['description'] ?? '';
+        if ($id === false || $id < 0 || !is_string($rawName) || !is_string($rawDescription)) {
+            setFlash('Wypełnij poprawnie wszystkie pola kategorii.');
+            header('Location: /admin/kategorie');
+            exit;
+        }
+        $name = trim($rawName);
+        $description = trim($rawDescription);
 
-        if ($name === '') {
-            setFlash('Nazwa kategorii jest wymagana.');
+        if ($name === '' || mb_strlen($name) > 80 || strlen($description) > 65535) {
+            setFlash('Nazwa kategorii jest wymagana i nie może przekraczać 80 znaków.');
             header('Location: /admin/kategorie');
             exit;
         }
 
         $pdo = Database::get();
-        if ($id > 0) {
-            $stmt = $pdo->prepare('UPDATE service_categories SET name = ?, description = ? WHERE id = ?');
-            $stmt->execute([$name, $description !== '' ? $description : null, $id]);
-            $this->log('update_category', 'service_categories', $id);
-            setFlash('Kategoria zaktualizowana.', 'success');
-        } else {
-            $stmt = $pdo->prepare('INSERT INTO service_categories (name, description) VALUES (?, ?)');
-            $stmt->execute([$name, $description !== '' ? $description : null]);
-            $this->log('create_category', 'service_categories', (int)$pdo->lastInsertId());
-            setFlash('Kategoria dodana.', 'success');
-
+        try {
+            if ($id > 0) {
+                $exists = $pdo->prepare('SELECT 1 FROM service_categories WHERE id = ?');
+                $exists->execute([$id]);
+                if (!$exists->fetchColumn()) {
+                    setFlash('Nie znaleziono kategorii do edycji.');
+                    header('Location: /admin/kategorie');
+                    exit;
+                }
+                $stmt = $pdo->prepare('UPDATE service_categories SET name = ?, description = ? WHERE id = ?');
+                $stmt->execute([$name, $description !== '' ? $description : null, $id]);
+                $this->log('update_category', 'service_categories', $id);
+                setFlash('Kategoria zaktualizowana.', 'success');
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO service_categories (name, description) VALUES (?, ?)');
+                $stmt->execute([$name, $description !== '' ? $description : null]);
+                $this->log('create_category', 'service_categories', (int)$pdo->lastInsertId());
+                setFlash('Kategoria dodana.', 'success');
+            }
+        } catch (\PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                setFlash('Kategoria o takiej nazwie już istnieje.');
+            } else {
+                error_log('Admin category save failed: ' . $e->getMessage());
+                setFlash('Nie udało się zapisać kategorii. Spróbuj ponownie.');
+            }
         }
         header('Location: /admin/kategorie');
         exit;
@@ -143,7 +169,12 @@ class AdminController
     public function categoryDelete(): void
     {
         validateCsrf();
-        $id = (int)($_POST['id'] ?? 0);
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0) {
+            setFlash('Nieprawidłowa kategoria.');
+            header('Location: /admin/kategorie');
+            exit;
+        }
         $pdo = Database::get();
 
         try {
@@ -152,7 +183,12 @@ class AdminController
             $this->log('delete_category', 'service_categories', $id);
             setFlash('Kategoria usunięta.', 'success');
         } catch (\PDOException $e) {
-            setFlash('Nie można usunąć kategorii, która ma przypisane usługi.');
+            if ((string)$e->getCode() === '23000') {
+                setFlash('Nie można usunąć kategorii, która ma przypisane usługi.');
+            } else {
+                error_log('Admin category delete failed: ' . $e->getMessage());
+                setFlash('Nie udało się usunąć kategorii. Spróbuj ponownie.');
+            }
         }
         header('Location: /admin/kategorie');
         exit;
@@ -190,16 +226,21 @@ class AdminController
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($s['name']) . '</td>
                 <td>' . htmlspecialchars($s['category_name']) . '</td>
-                <td>' . (int)$s['duration'] . ' min</td>
-                <td>' . number_format((float)$s['price'], 2) . ' zł</td>
+                <td class="admin-number">' . (int)$s['duration'] . ' min</td>
+                <td class="admin-price">' . number_format((float)$s['price'], 2, ',', ' ') . ' zł</td>
                 <td>' . $statusLabel . '</td>
                 <td>
-                    <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <div class="admin-actions">
                         <a class="btn secondary" href="/admin/uslugi?edit=' . (int)$s['id'] . '">Edytuj</a>
-                        <form method="post" action="/admin/uslugi/przelacz" style="margin:0;">
+                        <form method="post" action="/admin/uslugi/przelacz" class="admin-inline-form">
                             ' . csrfField() . '
                             <input type="hidden" name="id" value="' . (int)$s['id'] . '">
                             <button type="submit" class="secondary">' . ((int)$s['active'] ? 'Dezaktywuj' : 'Aktywuj') . '</button>
+                        </form>
+                        <form method="post" action="/admin/uslugi/usun" class="admin-inline-form" onsubmit="return confirm(\'Usunąć usługę? Jeśli ma rezerwacje, można ją tylko dezaktywować.\');">
+                            ' . csrfField() . '
+                            <input type="hidden" name="id" value="' . (int)$s['id'] . '">
+                            <button type="submit" class="error">Usuń</button>
                         </form>
                     </div>
                 </td>
@@ -207,7 +248,7 @@ class AdminController
         }
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>Usługi</h1>
             ' . flash() . '
@@ -216,11 +257,11 @@ class AdminController
                 <form method="post" action="/admin/uslugi/zapisz">
                     ' . csrfField() . '
                     <input type="hidden" name="id" value="' . ($editRow ? (int)$editRow['id'] : '') . '">
-                    <label>Nazwa<br><input type="text" name="name" value="' . htmlspecialchars($editRow['name'] ?? '') . '" required></label><br><br>
-                    <label>Opis<br><textarea name="description">' . htmlspecialchars($editRow['description'] ?? '') . '</textarea></label><br><br>
-                    <label>Kategoria<br><select name="category_id" required>' . $categoryOptions . '</select></label><br><br>
-                    <label>Czas trwania (min)<br><input type="number" name="duration" min="1" value="' . htmlspecialchars((string)($editRow['duration'] ?? '')) . '" required></label><br><br>
-                    <label>Cena (zł)<br><input type="number" name="price" step="0.01" min="0" value="' . htmlspecialchars((string)($editRow['price'] ?? '')) . '" required></label><br><br>
+                    <label>Nazwa<br><input type="text" name="name" maxlength="120" value="' . htmlspecialchars($editRow['name'] ?? '') . '" required></label>
+                    <label>Opis<br><textarea name="description">' . htmlspecialchars($editRow['description'] ?? '') . '</textarea></label>
+                    <label>Kategoria<br><select name="category_id" required>' . $categoryOptions . '</select></label>
+                    <label>Czas trwania (min)<br><input type="number" name="duration" min="1" max="65535" value="' . htmlspecialchars((string)($editRow['duration'] ?? '')) . '" required></label>
+                    <label>Cena (zł)<br><input type="number" name="price" step="0.01" min="0" max="999999.99" value="' . htmlspecialchars((string)($editRow['price'] ?? '')) . '" required></label>
                     <button type="submit">' . ($editRow ? 'Zapisz zmiany' : 'Dodaj usługę') . '</button>
                     ' . ($editRow ? '<a class="btn secondary" href="/admin/uslugi">Anuluj</a>' : '') . '
                 </form>
@@ -239,30 +280,61 @@ class AdminController
     public function serviceStore(): void
     {
         validateCsrf();
-        $id          = (int)($_POST['id'] ?? 0);
-        $categoryId  = (int)($_POST['category_id'] ?? 0);
-        $name        = trim($_POST['name'] ?? '');
-        $description = trim($_POST['description'] ?? '');
-        $duration    = (int)($_POST['duration'] ?? 0);
-        $price       = (float)($_POST['price'] ?? 0);
-
-        if ($name === '' || $categoryId <= 0 || $duration <= 0 || $price < 0) {
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $categoryId = filter_var($_POST['category_id'] ?? 0, FILTER_VALIDATE_INT);
+        $duration = filter_var($_POST['duration'] ?? null, FILTER_VALIDATE_INT);
+        $rawName = $_POST['name'] ?? '';
+        $rawDescription = $_POST['description'] ?? '';
+        $rawPrice = $_POST['price'] ?? '';
+        if ($id === false || $id < 0 || $categoryId === false || !is_string($rawName) ||
+            !is_string($rawDescription) || !is_string($rawPrice)) {
             setFlash('Wypełnij poprawnie wszystkie pola usługi.');
             header('Location: /admin/uslugi');
             exit;
         }
+        $name = trim($rawName);
+        $description = trim($rawDescription);
+        $rawPrice = trim($rawPrice);
+        if ($name === '' || mb_strlen($name) > 120 || strlen($description) > 65535 ||
+            $categoryId <= 0 || $duration === false || $duration <= 0 || $duration > 65535 ||
+            !preg_match('/^\d{1,6}(?:\.\d{1,2})?$/', $rawPrice)) {
+            setFlash('Wypełnij poprawnie nazwę, kategorię, czas trwania i cenę usługi.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
+        $price = (float)$rawPrice;
 
         $pdo = Database::get();
-        if ($id > 0) {
-            $stmt = $pdo->prepare('UPDATE services SET category_id=?, name=?, description=?, duration=?, price=? WHERE id=?');
-            $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price, $id]);
-            $this->log('update_service', 'services', $id);
-            setFlash('Usługa zaktualizowana.', 'success');
-        } else {
-            $stmt = $pdo->prepare('INSERT INTO services (category_id, name, description, duration, price, active) VALUES (?, ?, ?, ?, ?, 1)');
-            $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price]);
-            $this->log('create_service', 'services', (int)$pdo->lastInsertId());
-            setFlash('Usługa dodana.', 'success');
+        $categoryExists = $pdo->prepare('SELECT 1 FROM service_categories WHERE id = ?');
+        $categoryExists->execute([$categoryId]);
+        if (!$categoryExists->fetchColumn()) {
+            setFlash('Wybrana kategoria nie istnieje.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
+
+        try {
+            if ($id > 0) {
+                $serviceExists = $pdo->prepare('SELECT 1 FROM services WHERE id = ?');
+                $serviceExists->execute([$id]);
+                if (!$serviceExists->fetchColumn()) {
+                    setFlash('Nie znaleziono usługi do edycji.');
+                    header('Location: /admin/uslugi');
+                    exit;
+                }
+                $stmt = $pdo->prepare('UPDATE services SET category_id=?, name=?, description=?, duration=?, price=? WHERE id=?');
+                $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price, $id]);
+                $this->log('update_service', 'services', $id);
+                setFlash('Usługa zaktualizowana.', 'success');
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO services (category_id, name, description, duration, price, active) VALUES (?, ?, ?, ?, ?, 1)');
+                $stmt->execute([$categoryId, $name, $description !== '' ? $description : null, $duration, $price]);
+                $this->log('create_service', 'services', (int)$pdo->lastInsertId());
+                setFlash('Usługa dodana.', 'success');
+            }
+        } catch (\PDOException $e) {
+            error_log('Admin service save failed: ' . $e->getMessage());
+            setFlash('Nie udało się zapisać usługi. Sprawdź kategorię i spróbuj ponownie.');
         }
         header('Location: /admin/uslugi');
         exit;
@@ -271,12 +343,82 @@ class AdminController
     public function serviceToggle(): void
     {
         validateCsrf();
-        $id = (int)($_POST['id'] ?? 0);
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0) {
+            setFlash('Nieprawidłowa usługa.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
         $pdo = Database::get();
         $stmt = $pdo->prepare('UPDATE services SET active = NOT active WHERE id = ?');
         $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) {
+            setFlash('Nie znaleziono usługi.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
         $this->log('toggle_service', 'services', $id);
         setFlash('Status usługi zmieniony.', 'success');
+        header('Location: /admin/uslugi');
+        exit;
+    }
+
+    public function serviceDelete(): void
+    {
+        validateCsrf();
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0) {
+            setFlash('Nieprawidłowa usługa.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
+
+        $pdo = Database::get();
+        try {
+            $pdo->beginTransaction();
+            $exists = $pdo->prepare('SELECT 1 FROM services WHERE id = ? FOR UPDATE');
+            $exists->execute([$id]);
+            if (!$exists->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono usługi.');
+                header('Location: /admin/uslugi');
+                exit;
+            }
+
+            $reservations = $pdo->prepare('SELECT COUNT(*) FROM reservations WHERE service_id = ?');
+            $reservations->execute([$id]);
+            if ((int)$reservations->fetchColumn() > 0) {
+                $pdo->rollBack();
+                setFlash('Nie można usunąć usługi z rezerwacjami. Zamiast tego ją dezaktywuj.');
+                header('Location: /admin/uslugi');
+                exit;
+            }
+
+            $assignments = $pdo->prepare('DELETE FROM employee_services WHERE service_id = ?');
+            $assignments->execute([$id]);
+            $delete = $pdo->prepare('DELETE FROM services WHERE id = ?');
+            $delete->execute([$id]);
+            if ($delete->rowCount() !== 1) {
+                throw new \RuntimeException('Service disappeared during deletion.');
+            }
+            $this->log('delete_service', 'services', $id);
+            $pdo->commit();
+        } catch (\RuntimeException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin service delete failed: ' . $e->getMessage());
+            setFlash('Nie udało się usunąć usługi. Jeśli ma rezerwacje, można ją tylko dezaktywować.');
+            header('Location: /admin/uslugi');
+            exit;
+        }
+
+        setFlash('Usługa usunięta.', 'success');
         header('Location: /admin/uslugi');
         exit;
     }
@@ -311,7 +453,7 @@ class AdminController
         }
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>Pracownicy</h1>
             ' . flash() . '
@@ -348,7 +490,7 @@ class AdminController
         $servicesHtml = '';
         foreach ($allServices as $s) {
             $checked = in_array((int)$s['id'], array_map('intval', $assignedIds), true) ? ' checked' : '';
-            $servicesHtml .= '<label style="display:block;font-weight:400">
+            $servicesHtml .= '<label class="admin-checkbox-label">
                 <input type="checkbox" name="service_ids[]" value="' . (int)$s['id'] . '"' . $checked . '>
                 ' . htmlspecialchars($s['name']) . '
             </label>';
@@ -364,7 +506,7 @@ class AdminController
                 <td>' . self::DAYS[(int)$a['day_of_week']] . '</td>
                 <td>' . substr($a['start_time'], 0, 5) . ' - ' . substr($a['end_time'], 0, 5) . '</td>
                 <td>
-                    <form method="post" action="/admin/pracownicy/dostepnosc/usun" style="margin:0;">
+                    <form method="post" action="/admin/pracownicy/dostepnosc/usun" class="admin-inline-form">
                         ' . csrfField() . '
                         <input type="hidden" name="id" value="' . (int)$a['id'] . '">
                         <input type="hidden" name="employee_id" value="' . $employeeId . '">
@@ -380,7 +522,7 @@ class AdminController
         }
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>' . htmlspecialchars($employee['name'] . ' ' . $employee['surname']) . '</h1>
             ' . flash() . '
@@ -390,8 +532,8 @@ class AdminController
                 <form method="post" action="/admin/pracownicy/zapisz">
                     ' . csrfField() . '
                     <input type="hidden" name="id" value="' . $employeeId . '">
-                    <label>Opis / specjalizacja<br><textarea name="description">' . htmlspecialchars($employee['description'] ?? '') . '</textarea></label><br><br>
-                    <label><input type="checkbox" name="active" value="1"' . ((int)$employee['active'] ? ' checked' : '') . '>Aktywny</label><br><br>
+                    <label>Opis / specjalizacja<br><textarea name="description">' . htmlspecialchars($employee['description'] ?? '') . '</textarea></label>
+                    <label><input type="checkbox" name="active" value="1"' . ((int)$employee['active'] ? ' checked' : '') . '>Aktywny</label>
                     <button type="submit">Zapisz</button>
                 </form>
             </div>
@@ -408,6 +550,7 @@ class AdminController
 
             <div class="card">
                 <h2>Dostępność (godziny pracy)</h2>
+                <p><a class="btn secondary" href="/admin/urlopy?employee_id=' . $employeeId . '">Urlopy i dni wolne</a></p>
                 <table>
                     <tr><th>Dzień</th><th>Godziny</th><th>Akcje</th></tr>
                     ' . ($availHtml !== '' ? $availHtml : '<tr><td colspan="3">Brak dostępności.</td></tr>') . '
@@ -415,9 +558,9 @@ class AdminController
                 <form method="post" action="/admin/pracownicy/dostepnosc/dodaj" class="mt-2">
                     ' . csrfField() . '
                     <input type="hidden" name="employee_id" value="' . $employeeId . '">
-                    <label>Dzień tygodnia<br><select name="day_of_week">' . $dayOptions . '</select></label><br><br>
-                    <label>Godzina od<br><input type="time" name="start_time" required></label><br><br>
-                    <label>Godzina do<br><input type="time" name="end_time" required></label><br><br>
+                    <label>Dzień tygodnia<br><select name="day_of_week">' . $dayOptions . '</select></label>
+                    <label>Godzina od<br><input type="time" name="start_time" required></label>
+                    <label>Godzina do<br><input type="time" name="end_time" required></label>
                     <button type="submit">Dodaj dostępność</button>
                 </form>
             </div>
@@ -432,11 +575,29 @@ class AdminController
     public function employeeStore(): void
     {
         validateCsrf();
-        $id          = (int)($_POST['id'] ?? 0);
-        $description = trim($_POST['description'] ?? '');
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $rawDescription = $_POST['description'] ?? '';
+        if ($id === false || $id <= 0 || !is_string($rawDescription)) {
+            setFlash('Nieprawidłowe dane pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
+        $description = trim($rawDescription);
+        if (mb_strlen($description) > 10000) {
+            setFlash('Opis pracownika nie może przekraczać 10 000 znaków.');
+            header('Location: /admin/pracownicy?id=' . $id);
+            exit;
+        }
         $active      = isset($_POST['active']) ? 1 : 0;
 
         $pdo = Database::get();
+        $exists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
+        $exists->execute([$id]);
+        if (!$exists->fetchColumn()) {
+            setFlash('Nie znaleziono pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
         $stmt = $pdo->prepare('UPDATE employees SET description = ?, active = ? WHERE id = ?');
         $stmt->execute([$description !== '' ? $description : null, $active, $id]);
         $this->log('update_employee', 'employees', $id);
@@ -449,23 +610,65 @@ class AdminController
     public function employeeServicesUpdate(): void
     {
         validateCsrf();
-        $employeeId = (int)($_POST['employee_id'] ?? 0);
-        $serviceIds = array_map('intval', $_POST['service_ids'] ?? []);
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $rawServiceIds = $_POST['service_ids'] ?? [];
+        if ($employeeId === false || $employeeId <= 0 || !is_array($rawServiceIds)) {
+            setFlash('Nieprawidłowe dane przypisanych usług.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
+
+        $serviceIds = [];
+        foreach ($rawServiceIds as $rawServiceId) {
+            $serviceId = filter_var($rawServiceId, FILTER_VALIDATE_INT);
+            if ($serviceId === false || $serviceId <= 0) {
+                setFlash('Lista usług zawiera nieprawidłową pozycję.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
+            }
+            $serviceIds[] = $serviceId;
+        }
+        $serviceIds = array_values(array_unique($serviceIds));
 
         $pdo = Database::get();
-        $pdo->beginTransaction();
-        $del = $pdo->prepare('DELETE FROM employee_services WHERE employee_id = ?');
-        $del->execute([$employeeId]);
-
-        $ins = $pdo->prepare('INSERT INTO employee_services (employee_id, service_id) VALUES (?, ?)');
-        foreach ($serviceIds as $sid) {
-            if ($sid > 0) {
-                $ins->execute([$employeeId, $sid]);
+        $exists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
+        $exists->execute([$employeeId]);
+        if (!$exists->fetchColumn()) {
+            setFlash('Nie znaleziono pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
+        if ($serviceIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($serviceIds), '?'));
+            $validServices = $pdo->prepare('SELECT id FROM services WHERE active = 1 AND id IN (' . $placeholders . ')');
+            $validServices->execute($serviceIds);
+            if (count($validServices->fetchAll(PDO::FETCH_COLUMN)) !== count($serviceIds)) {
+                setFlash('Wybierz wyłącznie istniejące, aktywne usługi.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
             }
         }
-        $pdo->commit();
 
-        $this->log('update_employee_services', 'employee_services', $employeeId);
+        try {
+            $pdo->beginTransaction();
+            $del = $pdo->prepare('DELETE FROM employee_services WHERE employee_id = ?');
+            $del->execute([$employeeId]);
+
+            $ins = $pdo->prepare('INSERT INTO employee_services (employee_id, service_id) VALUES (?, ?)');
+            foreach ($serviceIds as $serviceId) {
+                $ins->execute([$employeeId, $serviceId]);
+            }
+            $this->log('update_employee_services', 'employee_services', $employeeId);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee services update failed: ' . $e->getMessage());
+            setFlash('Nie udało się zaktualizować usług pracownika. Spróbuj ponownie.');
+            header('Location: /admin/pracownicy?id=' . $employeeId);
+            exit;
+        }
         setFlash('Przypisane usługi zaktualizowane.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
@@ -474,18 +677,41 @@ class AdminController
     public function availabilityStore(): void
     {
         validateCsrf();
-        $employeeId = (int)($_POST['employee_id'] ?? 0);
-        $dayOfWeek  = (int)($_POST['day_of_week'] ?? 0);
-        $startTime  = $_POST['start_time'] ?? '';
-        $endTime    = $_POST['end_time'] ?? '';
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $dayOfWeek = filter_var($_POST['day_of_week'] ?? null, FILTER_VALIDATE_INT);
+        $startTime = $_POST['start_time'] ?? '';
+        $endTime = $_POST['end_time'] ?? '';
 
-        if ($startTime === '' || $endTime === '' || $startTime >= $endTime) {
+        if ($employeeId === false || $employeeId <= 0 || $dayOfWeek === false ||
+            $dayOfWeek < 0 || $dayOfWeek > 6 || !is_string($startTime) || !is_string($endTime) ||
+            !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $startTime) ||
+            !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $endTime) || $startTime >= $endTime) {
             setFlash('Nieprawidłowy zakres godzin.');
-            header('Location: /admin/pracownicy?id=' . $employeeId);
+            header('Location: /admin/pracownicy' . ($employeeId > 0 ? '?id=' . $employeeId : ''));
             exit;
         }
 
         $pdo = Database::get();
+        $employeeExists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
+        $employeeExists->execute([$employeeId]);
+        if (!$employeeExists->fetchColumn()) {
+            setFlash('Nie znaleziono pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
+        $conflict = $pdo->prepare('
+            SELECT 1 FROM employee_availability
+            WHERE employee_id = ? AND day_of_week = ?
+              AND start_time < ? AND end_time > ?
+            LIMIT 1
+        ');
+        $conflict->execute([$employeeId, $dayOfWeek, $endTime, $startTime]);
+        if ($conflict->fetchColumn()) {
+            setFlash('Ten zakres godzin pokrywa się z już zapisaną dostępnością.');
+            header('Location: /admin/pracownicy?id=' . $employeeId);
+            exit;
+        }
+
         $stmt = $pdo->prepare('INSERT INTO employee_availability (employee_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?)');
         $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
         $this->log('add_availability', 'employee_availability', (int)$pdo->lastInsertId());
@@ -498,12 +724,22 @@ class AdminController
     public function availabilityDelete(): void
     {
         validateCsrf();
-        $id         = (int)($_POST['id'] ?? 0);
-        $employeeId = (int)($_POST['employee_id'] ?? 0);
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0 || $employeeId === false || $employeeId <= 0) {
+            setFlash('Nieprawidłowa dostępność pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
 
         $pdo = Database::get();
-        $stmt = $pdo->prepare('DELETE FROM employee_availability WHERE id = ?');
-        $stmt->execute([$id]);
+        $stmt = $pdo->prepare('DELETE FROM employee_availability WHERE id = ? AND employee_id = ?');
+        $stmt->execute([$id, $employeeId]);
+        if ($stmt->rowCount() === 0) {
+            setFlash('Nie znaleziono dostępności dla tego pracownika.');
+            header('Location: /admin/pracownicy?id=' . $employeeId);
+            exit;
+        }
         $this->log('delete_availability', 'employee_availability', $id);
 
         setFlash('Dostępność usunięta.', 'success');
@@ -515,10 +751,19 @@ class AdminController
     {
         $pdo = Database::get();
 
-        $filterDate     = trim($_GET['date'] ?? '');
-        $filterStatus   = (int)($_GET['status_id'] ?? 0);
-        $filterEmployee = (int)($_GET['employee_id'] ?? 0);
-
+        $rawDate = $_GET['date'] ?? '';
+        $filterStatus = filter_var($_GET['status_id'] ?? 0, FILTER_VALIDATE_INT);
+        $filterEmployee = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if (!is_string($rawDate) || $filterStatus === false || $filterStatus < 0 ||
+            $filterEmployee === false || $filterEmployee < 0) {
+            http_response_code(400);
+            exit('Nieprawidłowe filtry rezerwacji.');
+        }
+        $filterDate = trim($rawDate);
+        if ($filterDate !== '' && !$this->validDate($filterDate)) {
+            http_response_code(400);
+            exit('Nieprawidłowa data rezerwacji.');
+        }
         $sql = '
             SELECT r.id, r.reservation_date, r.start_time, r.end_time, r.price_at_booking,
                    rs.id AS status_id, rs.label AS status_label,
@@ -579,16 +824,16 @@ class AdminController
             }
 
             $rowsHtml .= '<tr>
-                <td>' . $r['reservation_date'] . '<br>' . substr($r['start_time'], 0, 5) . '-' . substr($r['end_time'], 0, 5) . '</td>
+                <td><span class="admin-date">' . htmlspecialchars($this->formatDate($r['reservation_date'])) . '</span><br><span class="admin-time">' . htmlspecialchars(substr($r['start_time'], 0, 5)) . ' - ' . htmlspecialchars(substr($r['end_time'], 0, 5)) . '</span></td>
                 <td>' . htmlspecialchars($r['client_name'] . ' ' . $r['client_surname']) . '</td>
                 <td>' . htmlspecialchars($r['employee_name'] . ' ' . $r['employee_surname']) . '</td>
                 <td>' . htmlspecialchars($r['service_name']) . '</td>
-                <td>' . number_format((float)$r['price_at_booking'], 2) . ' zł</td>
+                <td class="admin-price">' . number_format((float)$r['price_at_booking'], 2, ',', ' ') . ' zł</td>
                 <td>
-                    <form method="post" action="/admin/rezerwacje/status" style="display:flex;gap:0.4rem;align-items:center;margin:0;">
+                    <form method="post" action="/admin/rezerwacje/status" class="admin-inline-form">
                         ' . csrfField() . '
                         <input type="hidden" name="id" value="' . (int)$r['id'] . '">
-                        <select name="status_id" style="margin-bottom:0;width:auto">' . $statusOptions . '</select>
+                        <select name="status_id">' . $statusOptions . '</select>
                         <button type="submit" class="secondary">Zapisz</button>
                     </form>
                 </td>
@@ -596,17 +841,22 @@ class AdminController
         }
 
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>Rezerwacje</h1>
             ' . flash() . '
             <div class="card">
-                <form method="get" action="/admin/rezerwacje" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end">
-                    <label>Data<br><input type="date" name="date" value="' . htmlspecialchars($filterDate) . '"></label><br><br>
-                    <label>Status<br><select name="status_id">' . $statusOptionsFilter . '</select></label><br><br>
-                    <label>Pracownik<br><select name="employee_id">' . $employeeOptionsFilter . '</select></label><br><br>
+                <form method="get" action="/admin/rezerwacje" class="admin-filter-form">
+                    <label>Data<br><input type="date" name="date" value="' . htmlspecialchars($filterDate) . '"></label>
+                    <label>Status<br><select name="status_id">' . $statusOptionsFilter . '</select></label>
+                    <label>Pracownik<br><select name="employee_id">' . $employeeOptionsFilter . '</select></label>
                     <button type="submit">Filtruj</button>
                     <a class="btn secondary" href="/admin/rezerwacje">Wyczyść</a>
+                    <a class="btn secondary" href="/admin/rezerwacje/eksport?' . htmlspecialchars(http_build_query([
+                        'date' => $filterDate,
+                        'status_id' => $filterStatus,
+                        'employee_id' => $filterEmployee,
+                    ])) . '">Eksport CSV</a>
                 </form>
             </div>
             <table>
@@ -623,34 +873,56 @@ class AdminController
     public function reservationStatus(): void
     {
         validateCsrf();
-        $id          = (int)($_POST['id'] ?? 0);
-        $newStatusId = (int)($_POST['status_id'] ?? 0);
-
-        $pdo = Database::get();
-        $stmt = $pdo->prepare('SELECT status_id FROM reservations WHERE id = ?');
-        $stmt->execute([$id]);
-        $oldStatusId = $stmt->fetchColumn();
-
-        if ($oldStatusId === false) {
-            setFlash('Nie znaleziono rezerwacji.');
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $newStatusId = filter_var($_POST['status_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0 || $newStatusId === false || $newStatusId <= 0) {
+            setFlash('Nieprawidłowa rezerwacja lub status.');
             header('Location: /admin/rezerwacje');
             exit;
         }
 
-        if ((int)$oldStatusId !== $newStatusId) {
+        $pdo = Database::get();
+        $statusExists = $pdo->prepare('SELECT 1 FROM reservation_statuses WHERE id = ?');
+        $statusExists->execute([$newStatusId]);
+        if (!$statusExists->fetchColumn()) {
+            setFlash('Wybrany status rezerwacji nie istnieje.');
+            header('Location: /admin/rezerwacje');
+            exit;
+        }
+
+        try {
             $pdo->beginTransaction();
+            $stmt = $pdo->prepare('SELECT status_id FROM reservations WHERE id = ? FOR UPDATE');
+            $stmt->execute([$id]);
+            $oldStatusId = $stmt->fetchColumn();
+            if ($oldStatusId === false) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono rezerwacji.');
+                header('Location: /admin/rezerwacje');
+                exit;
+            }
 
-            $upd = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ?');
-            $upd->execute([$newStatusId, $id]);
+            if ((int)$oldStatusId !== $newStatusId) {
+                $upd = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ?');
+                $upd->execute([$newStatusId, $id]);
 
-            $adminId = (int)$_SESSION['user']['id'];
-            $hist = $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES (?, ?, ?, ?)');
-            $hist->execute([$id, $oldStatusId, $newStatusId, $adminId]);
+                $adminId = (int)$_SESSION['user']['id'];
+                $hist = $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES (?, ?, ?, ?)');
+                $hist->execute([$id, $oldStatusId, $newStatusId, $adminId]);
+                $this->log('change_reservation_status', 'reservations', $id);
 
-            $pdo->commit();
-
-            $this->log('change_reservation_status', 'reservations', $id);
-            setFlash('Status rezerwacji zaktualizowany.', 'success');
+                $pdo->commit();
+                setFlash('Status rezerwacji zaktualizowany.', 'success');
+            } else {
+                $pdo->commit();
+                setFlash('Rezerwacja ma już wybrany status.', 'success');
+            }
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin reservation status update failed: ' . $e->getMessage());
+            setFlash('Nie udało się zmienić statusu rezerwacji. Spróbuj ponownie.');
         }
 
         header('Location: /admin/rezerwacje');
@@ -660,7 +932,37 @@ class AdminController
     public function users(): void
     {
         $pdo = Database::get();
-        $users = $pdo->query('SELECT id, name, surname, email, role, active FROM users ORDER BY role, surname')->fetchAll(PDO::FETCH_ASSOC);
+        $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+        if ($page === false || $page < 1) {
+            http_response_code(400);
+            exit('Nieprawidłowy numer strony.');
+        }
+        $perPage = 25;
+
+        $where = '';
+        $params = [];
+        if ($search !== '') {
+            $where = ' WHERE name LIKE ? OR surname LIKE ? OR email LIKE ? OR role LIKE ?';
+            $term = '%' . $search . '%';
+            $params = [$term, $term, $term, $term];
+        }
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM users' . $where);
+        $countStmt->execute($params);
+        $totalUsers = (int)$countStmt->fetchColumn();
+        $totalPages = max(1, (int)ceil($totalUsers / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+
+        $stmt = $pdo->prepare('SELECT id, name, surname, email, role, active FROM users' . $where . ' ORDER BY role, surname LIMIT ? OFFSET ?');
+        foreach ($params as $index => $param) {
+            $stmt->bindValue($index + 1, $param, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(count($params) + 1, $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(count($params) + 2, $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $rowsHtml = '';
         foreach ($users as $u) {
@@ -671,7 +973,7 @@ class AdminController
                 <td>' . htmlspecialchars($u['role']) . '</td>
                 <td>' . $statusLabel . '</td>
                 <td>
-                    <form method="post" action="/admin/uzytkownicy/aktywnosc" style="margin:0;">
+                    <form method="post" action="/admin/uzytkownicy/aktywnosc" class="admin-inline-form">
                         ' . csrfField() . '
                         <input type="hidden" name="id" value="' . (int)$u['id'] . '">
                         <button type="submit" class="secondary">' . ((int)$u['active'] ? 'Dezaktywuj' : 'Aktywuj') . '</button>
@@ -680,15 +982,32 @@ class AdminController
             </tr>';
         }
 
+        $paginationHtml = '';
+        if ($totalPages > 1) {
+            $paginationHtml = '
+                <div class="admin-nav">
+                    ' . ($page > 1 ? '<a class="btn secondary" href="/admin/uzytkownicy?' . htmlspecialchars(http_build_query(['q' => $search, 'page' => $page - 1])) . '">Poprzednia</a>' : '') . '
+                    ' . ($page < $totalPages ? '<a class="btn secondary" href="/admin/uzytkownicy?' . htmlspecialchars(http_build_query(['q' => $search, 'page' => $page + 1])) . '">Następna</a>' : '') . '
+                </div>
+            ';
+        }
+
         $content = '
-            <div style="max-width: 1400px; margin: 0 auto; padding: 2rem;">
+            <div class="admin-page">
             <div>
             <h1>Użytkownicy</h1>
             ' . flash() . '
+            <form method="get" action="/admin/uzytkownicy" class="card admin-filter-form">
+                <label>Szukaj użytkownika<br><input type="search" name="q" value="' . htmlspecialchars($search) . '" placeholder="Imię, nazwisko, e-mail lub rola"></label>
+                <button type="submit">Szukaj</button>
+                <a class="btn secondary" href="/admin/uzytkownicy">Wyczyść</a>
+            </form>
             <table>
                 <tr><th>Imię i nazwisko</th><th>E-mail</th><th>Rola</th><th>Status</th><th>Akcje</th></tr>
                 ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="5">Brak użytkowników.</td></tr>') . '
             </table>
+            <p>Strona ' . $page . ' z ' . $totalPages . ' (' . $totalUsers . ' użytkowników)</p>
+            ' . $paginationHtml . '
             <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
             </div>
             </div>
@@ -699,7 +1018,12 @@ class AdminController
     public function userToggle(): void
     {
         validateCsrf();
-        $id = (int)($_POST['id'] ?? 0);
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0) {
+            setFlash('Nieprawidłowy użytkownik.');
+            header('Location: /admin/uzytkownicy');
+            exit;
+        }
 
         $adminId = (int)$_SESSION['user']['id'];
         if ($id === $adminId) {
@@ -711,11 +1035,28 @@ class AdminController
         $pdo = Database::get();
         $stmt = $pdo->prepare('UPDATE users SET active = NOT active WHERE id = ?');
         $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) {
+            setFlash('Nie znaleziono użytkownika.');
+            header('Location: /admin/uzytkownicy');
+            exit;
+        }
         $this->log('toggle_user', 'users', $id);
 
         setFlash('Status użytkownika zmieniony.', 'success');
         header('Location: /admin/uzytkownicy');
         exit;
+    }
+
+    private function validDate(string $date): bool
+    {
+        $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
+        return $parsed !== false && $parsed->format('Y-m-d') === $date;
+    }
+
+    private function formatDate(string $date): string
+    {
+        $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
+        return $parsed !== false ? $parsed->format('d.m.Y') : $date;
     }
 
     private function log(string $action, string $table, ?int $targetId): void
