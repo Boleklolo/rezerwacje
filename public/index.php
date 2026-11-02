@@ -93,6 +93,9 @@ $router->post('/admin/pracownicy/zapisz', [AdminController::class, 'employeeStor
 $router->post('/admin/pracownicy/uslugi', [AdminController::class, 'employeeServicesUpdate']);
 $router->post('/admin/pracownicy/dostepnosc/dodaj', [AdminController::class, 'availabilityStore']);
 $router->post('/admin/pracownicy/dostepnosc/usun', [AdminController::class, 'availabilityDelete']);
+$router->get('/admin/urlopy', [AdminController::class, 'timeOff']);
+$router->post('/admin/urlopy/dodaj', [AdminController::class, 'timeOffStore']);
+$router->post('/admin/urlopy/usun', [AdminController::class, 'timeOffDelete']);
 $router->get('/admin/rezerwacje', [AdminController::class, 'reservations']);
 $router->post('/admin/rezerwacje/status', [AdminController::class, 'reservationStatus']);
 $router->get('/admin/uzytkownicy', [AdminController::class, 'users']);

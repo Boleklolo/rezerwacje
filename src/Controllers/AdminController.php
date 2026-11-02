@@ -747,6 +747,198 @@ class AdminController
         exit;
     }
 
+    public function timeOff(): void
+    {
+        $pdo = Database::get();
+        $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($employeeId === false || $employeeId < 0) {
+            http_response_code(400);
+            exit('Nieprawidłowy pracownik.');
+        }
+
+        $employees = $pdo->query('
+            SELECT e.id, u.name, u.surname
+            FROM employees e
+            JOIN users u ON e.user_id = u.id
+            ORDER BY u.surname, u.name
+        ')->fetchAll(PDO::FETCH_ASSOC);
+        if ($employeeId > 0 && !in_array($employeeId, array_map('intval', array_column($employees, 'id')), true)) {
+            http_response_code(400);
+            exit('Nie znaleziono pracownika.');
+        }
+
+        $employeeOptions = '<option value="0">Wszyscy pracownicy</option>';
+        $addEmployeeOptions = '<option value="">Wybierz pracownika</option>';
+        foreach ($employees as $employee) {
+            $id = (int)$employee['id'];
+            $name = htmlspecialchars($employee['name'] . ' ' . $employee['surname']);
+            $selected = $employeeId === $id ? ' selected' : '';
+            $employeeOptions .= '<option value="' . $id . '"' . $selected . '>' . $name . '</option>';
+            $addEmployeeOptions .= '<option value="' . $id . '"' . ($employeeId === $id ? ' selected' : '') . '>' . $name . '</option>';
+        }
+
+        $sql = '
+            SELECT t.id, t.employee_id, t.date_from, t.date_to, t.reason, u.name, u.surname
+            FROM employee_time_off t
+            JOIN employees e ON e.id = t.employee_id
+            JOIN users u ON u.id = e.user_id
+        ';
+        $params = [];
+        if ($employeeId > 0) {
+            $sql .= ' WHERE t.employee_id = ?';
+            $params[] = $employeeId;
+        }
+        $sql .= ' ORDER BY t.date_from DESC, u.surname, u.name';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $timeOffRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $rowsHtml = '';
+        foreach ($timeOffRows as $row) {
+            $rowsHtml .= '<tr>
+                <td>' . htmlspecialchars($row['name'] . ' ' . $row['surname']) . '</td>
+                <td>' . htmlspecialchars($this->formatDate($row['date_from'])) . '</td>
+                <td>' . htmlspecialchars($this->formatDate($row['date_to'])) . '</td>
+                <td>' . htmlspecialchars($row['reason'] ?? '') . '</td>
+                <td>
+                    <form method="post" action="/admin/urlopy/usun" class="admin-inline-form" onsubmit="return confirm(\'Usunąć ten urlop lub dzień wolny?\');">
+                        ' . csrfField() . '
+                        <input type="hidden" name="id" value="' . (int)$row['id'] . '">
+                        <input type="hidden" name="employee_id" value="' . (int)$row['employee_id'] . '">
+                        <button type="submit" class="error">Usuń</button>
+                    </form>
+                </td>
+            </tr>';
+        }
+
+        $content = '
+            <div class="admin-page">
+            <div>
+            <h1>Urlopy i dni wolne</h1>
+            ' . flash() . '
+            <div class="card">
+                <h2>Dodaj urlop lub dzień wolny</h2>
+                <form method="post" action="/admin/urlopy/dodaj">
+                    ' . csrfField() . '
+                    <label>Pracownik<br><select name="employee_id" required>' . $addEmployeeOptions . '</select></label>
+                    <label>Od<br><input type="date" name="date_from" required></label>
+                    <label>Do<br><input type="date" name="date_to" required></label>
+                    <label>Powód (opcjonalnie)<br><input type="text" name="reason" maxlength="255"></label>
+                    <button type="submit">Dodaj</button>
+                </form>
+            </div>
+            <div class="card">
+                <form method="get" action="/admin/urlopy" class="admin-filter-form">
+                    <label>Pracownik<br><select name="employee_id">' . $employeeOptions . '</select></label>
+                    <button type="submit">Filtruj</button>
+                    <a class="btn secondary" href="/admin/urlopy">Wyczyść</a>
+                </form>
+            </div>
+            <table>
+                <tr><th>Pracownik</th><th>Od</th><th>Do</th><th>Powód</th><th>Akcje</th></tr>
+                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="5">Brak zapisanych urlopów i dni wolnych.</td></tr>') . '
+            </table>
+            <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
+            </div>
+            </div>
+        ';
+        view('Urlopy i dni wolne', $content);
+    }
+
+    public function timeOffStore(): void
+    {
+        validateCsrf();
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $dateFrom = $_POST['date_from'] ?? '';
+        $dateTo = $_POST['date_to'] ?? '';
+        $rawReason = $_POST['reason'] ?? '';
+        if ($employeeId === false || $employeeId <= 0 ||
+            !is_string($dateFrom) || !is_string($dateTo) || !is_string($rawReason) ||
+            !$this->validDate($dateFrom) || !$this->validDate($dateTo) || $dateTo < $dateFrom) {
+            setFlash('Podaj pracownika oraz prawidłowy zakres dat.');
+            header('Location: /admin/urlopy');
+            exit;
+        }
+
+        $reason = trim($rawReason);
+        if (mb_strlen($reason) > 255) {
+            setFlash('Powód nie może przekraczać 255 znaków.');
+            header('Location: /admin/urlopy?employee_id=' . $employeeId);
+            exit;
+        }
+
+        $pdo = Database::get();
+        $employeeExists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
+        $employeeExists->execute([$employeeId]);
+        if (!$employeeExists->fetchColumn()) {
+            setFlash('Nie znaleziono pracownika.');
+            header('Location: /admin/urlopy');
+            exit;
+        }
+
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('
+                INSERT INTO employee_time_off (employee_id, date_from, date_to, reason)
+                VALUES (?, ?, ?, ?)
+            ');
+            $stmt->execute([$employeeId, $dateFrom, $dateTo, $reason !== '' ? $reason : null]);
+            $this->log('add_time_off', 'employee_time_off', (int)$pdo->lastInsertId());
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee time off creation failed: ' . $e->getMessage());
+            setFlash('Nie udało się dodać urlopu lub dnia wolnego. Spróbuj ponownie.');
+            header('Location: /admin/urlopy?employee_id=' . $employeeId);
+            exit;
+        }
+
+        setFlash('Urlop lub dzień wolny został dodany.', 'success');
+        header('Location: /admin/urlopy?employee_id=' . $employeeId);
+        exit;
+    }
+
+    public function timeOffDelete(): void
+    {
+        validateCsrf();
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0 || $employeeId === false || $employeeId <= 0) {
+            setFlash('Nieprawidłowy urlop lub dzień wolny.');
+            header('Location: /admin/urlopy');
+            exit;
+        }
+
+        $pdo = Database::get();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('DELETE FROM employee_time_off WHERE id = ? AND employee_id = ?');
+            $stmt->execute([$id, $employeeId]);
+            if ($stmt->rowCount() === 0) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono urlopu lub dnia wolnego dla tego pracownika.');
+                header('Location: /admin/urlopy?employee_id=' . $employeeId);
+                exit;
+            }
+            $this->log('delete_time_off', 'employee_time_off', $id);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee time off deletion failed: ' . $e->getMessage());
+            setFlash('Nie udało się usunąć urlopu lub dnia wolnego. Spróbuj ponownie.');
+            header('Location: /admin/urlopy?employee_id=' . $employeeId);
+            exit;
+        }
+
+        setFlash('Urlop lub dzień wolny został usunięty.', 'success');
+        header('Location: /admin/urlopy?employee_id=' . $employeeId);
+        exit;
+    }
+
     public function reservations(): void
     {
         $pdo = Database::get();
