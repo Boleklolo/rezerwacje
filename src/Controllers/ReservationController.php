@@ -86,40 +86,93 @@ class ReservationController
     public function form(): void
     {
         $pdo = Database::get();
+        $serviceId = filter_var($_GET['service_id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $reservationDate = $_GET['reservation_date'] ?? '';
+        $reservationDate = is_string($reservationDate) ? trim($reservationDate) : '';
+        $checkedAvailability = isset($_GET['service_id'], $_GET['employee_id'], $_GET['reservation_date']);
 
-        // Pobieranie tylko aktywnych usług i pracowników z bazy
-        $stmtServices = $pdo->query('SELECT id, name, price, duration FROM services WHERE active = 1');
+        $stmtServices = $pdo->query('SELECT id, name, price, duration FROM services WHERE active = 1 ORDER BY name');
         $services = $stmtServices->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmtEmployees = $pdo->query('
-            SELECT e.id, u.name, u.surname 
-            FROM employees e 
-            JOIN users u ON e.user_id = u.id 
-            WHERE e.active = 1
-        ');
+        if ($serviceId !== false && $serviceId > 0) {
+            $stmtEmployees = $pdo->prepare('
+                SELECT e.id, u.name, u.surname
+                FROM employees e
+                JOIN users u ON e.user_id = u.id
+                JOIN employee_services es ON es.employee_id = e.id
+                WHERE e.active = 1 AND u.active = 1 AND es.service_id = ?
+                ORDER BY u.surname, u.name
+            ');
+            $stmtEmployees->execute([$serviceId]);
+        } else {
+            $stmtEmployees = $pdo->query('
+                SELECT e.id, u.name, u.surname
+                FROM employees e
+                JOIN users u ON e.user_id = u.id
+                WHERE e.active = 1 AND u.active = 1
+                ORDER BY u.surname, u.name
+            ');
+        }
         $employees = $stmtEmployees->fetchAll(PDO::FETCH_ASSOC);
 
-        // Generowanie opcji dla selecta z usługami
         $servicesOptions = '';
         foreach ($services as $s) {
-             $servicesOptions .= sprintf(
-                 '<option value="%d">%s (%d min - %.2f zł)</option>',
-                 $s['id'],
-                 htmlspecialchars($s['name']),
-                 $s['duration'],
-                 $s['price']
-             );
+            $selected = $serviceId === (int)$s['id'] ? ' selected' : '';
+            $servicesOptions .= sprintf(
+                '<option value="%d"%s>%s (%d min - %.2f zł)</option>',
+                (int)$s['id'],
+                $selected,
+                htmlspecialchars($s['name']),
+                (int)$s['duration'],
+                (float)$s['price']
+            );
         }
 
-        // Generowanie opcji dla selecta z pracownikami
         $employeesOptions = '';
         foreach ($employees as $e) {
-             $employeesOptions .= sprintf(
-                 '<option value="%d">%s %s</option>',
-                 $e['id'],
-                 htmlspecialchars($e['name']),
-                 htmlspecialchars($e['surname'])
-             );
+            $selected = $employeeId === (int)$e['id'] ? ' selected' : '';
+            $employeesOptions .= sprintf(
+                '<option value="%d"%s>%s %s</option>',
+                (int)$e['id'],
+                $selected,
+                htmlspecialchars($e['name']),
+                htmlspecialchars($e['surname'])
+            );
+        }
+
+        $slotsHtml = '';
+        if ($checkedAvailability) {
+            if ($serviceId === false || $serviceId <= 0 ||
+                $employeeId === false || $employeeId <= 0 ||
+                !$this->validDate($reservationDate)) {
+                $slotsHtml = '<p>Wybierz prawidłową usługę, pracownika i datę.</p>';
+            } else {
+                $slots = $this->availableSlots($pdo, $serviceId, $employeeId, $reservationDate);
+                if ($slots === []) {
+                    $slotsHtml = '<p>Brak dostępnych terminów w wybranym dniu. Pracownik może nie pracować, być na urlopie lub mieć już zajęte terminy.</p>';
+                } else {
+                    $slotOptions = '';
+                    foreach ($slots as $slot) {
+                        $slotOptions .= '<option value="' . htmlspecialchars($slot) . '">' . htmlspecialchars(substr($slot, 0, 5)) . '</option>';
+                    }
+                    $slotsHtml = '
+                        <form method="post" action="/rezerwacja">
+                            ' . csrfField() . '
+                            <input type="hidden" name="service_id" value="' . $serviceId . '">
+                            <input type="hidden" name="employee_id" value="' . $employeeId . '">
+                            <input type="hidden" name="reservation_date" value="' . htmlspecialchars($reservationDate) . '">
+                            <label>Dostępna godzina rozpoczęcia<br>
+                                <select name="start_time" required>' . $slotOptions . '</select>
+                            </label><br><br>
+                            <label>Komentarz (opcjonalnie)<br>
+                                <input type="text" name="comment" maxlength="255">
+                            </label><br><br>
+                            <button type="submit">Zarezerwuj</button>
+                        </form>
+                    ';
+                }
+            }
         }
 
         $content = '
@@ -127,8 +180,7 @@ class ReservationController
             <div>
             <h1>Złóż Rezerwację</h1>
             ' . flash() . '
-            <form method="post" action="/rezerwacja">
-                ' . csrfField() . '
+            <form method="get" action="/rezerwacja">
                 <label>Usługa<br>
                     <select name="service_id" required>
                         <option value="">-- Wybierz usługę --</option>
@@ -144,19 +196,12 @@ class ReservationController
                 </label><br><br>
 
                 <label>Data<br>
-                    <input type="date" name="reservation_date" required>
+                    <input type="date" name="reservation_date" min="' . date('Y-m-d') . '" value="' . htmlspecialchars($reservationDate) . '" required>
                 </label><br><br>
 
-                <label>Godzina rozpoczęcia<br>
-                    <input type="time" name="start_time" required>
-                </label><br><br>
-
-                <label>Komentarz (opcjonalnie)<br>
-                    <input type="text" name="comment">
-                </label><br><br>
-
-                <button type="submit">Zarezerwuj</button>
+                <button type="submit">Pokaż dostępne godziny</button>
             </form>
+            ' . $slotsHtml . '
             <p><a href="/moje-rezerwacje">Powrót do listy</a></p>
             </div>
             </div>
@@ -172,18 +217,25 @@ class ReservationController
         validateCsrf();
 
         $userId          = (int)$_SESSION['user']['id'];
-        $serviceId       = (int)($_POST['service_id'] ?? 0);
-        $employeeId      = (int)($_POST['employee_id'] ?? 0);
-        $reservationDate = trim($_POST['reservation_date'] ?? '');
-        $startTime       = trim($_POST['start_time'] ?? '');
-        $comment         = trim($_POST['comment'] ?? '');
+        $serviceId = filter_var($_POST['service_id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $reservationDate = $_POST['reservation_date'] ?? '';
+        $startTime = $_POST['start_time'] ?? '';
+        $comment = $_POST['comment'] ?? '';
 
         // Walidacja po stronie serwera
-        if ($serviceId <= 0 || $employeeId <= 0 || $reservationDate === '' || $startTime === '') {
+        if ($serviceId === false || $serviceId <= 0 ||
+            $employeeId === false || $employeeId <= 0 ||
+            !is_string($reservationDate) || !$this->validDate($reservationDate) ||
+            !is_string($startTime) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $startTime) ||
+            !is_string($comment) || mb_strlen($comment) > 255) {
             setFlash('Wypełnij wszystkie wymagane pola.');
             header('Location: /rezerwacja');
             exit;
         }
+        $reservationDate = trim($reservationDate);
+        $startTime = trim($startTime);
+        $comment = trim($comment);
 
         // Blokada rezerwacji w przeszłości
         $startTimestamp = strtotime($reservationDate . ' ' . $startTime);
@@ -207,10 +259,17 @@ class ReservationController
         }
 
         // Czy pracownik faktycznie wykonuje wybraną usługę
-        $stmtCheck = $pdo->prepare('SELECT 1 FROM employee_services WHERE employee_id = ? AND service_id = ?');
+        $stmtCheck = $pdo->prepare('
+            SELECT 1
+            FROM employee_services es
+            JOIN employees e ON e.id = es.employee_id
+            JOIN users u ON u.id = e.user_id
+            WHERE es.employee_id = ? AND es.service_id = ?
+              AND e.active = 1 AND u.active = 1
+        ');
         $stmtCheck->execute([$employeeId, $serviceId]);
         if (!$stmtCheck->fetch()) {
-            setFlash('Wybrany pracownik nie wykonuje tej usługi.');
+            setFlash('Wybrany pracownik nie wykonuje tej usługi lub jest nieaktywny.');
             header('Location: /rezerwacja');
             exit;
         }
@@ -252,6 +311,22 @@ class ReservationController
             exit;
         }
 
+        $stmtTimeOff = $pdo->prepare('
+            SELECT 1 FROM employee_time_off
+            WHERE employee_id = ? AND date_from <= ? AND date_to >= ?
+            LIMIT 1
+        ');
+        $stmtTimeOff->execute([$employeeId, $reservationDate, $reservationDate]);
+        if ($stmtTimeOff->fetchColumn()) {
+            setFlash('Pracownik jest niedostępny w tym dniu.');
+            header('Location: /rezerwacja?' . http_build_query([
+                'service_id' => $serviceId,
+                'employee_id' => $employeeId,
+                'reservation_date' => $reservationDate,
+            ]));
+            exit;
+        }
+
         // Wstawianie rezerwacji do bazy
         $stmt = $pdo->prepare('
             INSERT INTO reservations 
@@ -281,5 +356,103 @@ class ReservationController
             header('Location: /rezerwacja');
         }
         exit;
+    }
+
+    private function availableSlots(PDO $pdo, int $serviceId, int $employeeId, string $date): array
+    {
+        if (!$this->validDate($date) || $date < date('Y-m-d')) {
+            return [];
+        }
+
+        $serviceStmt = $pdo->prepare('
+            SELECT s.duration
+            FROM services s
+            JOIN employee_services es ON es.service_id = s.id
+            JOIN employees e ON e.id = es.employee_id
+            JOIN users u ON u.id = e.user_id
+            WHERE s.id = ? AND e.id = ?
+              AND s.active = 1 AND e.active = 1 AND u.active = 1
+            LIMIT 1
+        ');
+        $serviceStmt->execute([$serviceId, $employeeId]);
+        $duration = $serviceStmt->fetchColumn();
+        if ($duration === false) {
+            return [];
+        }
+        $duration = (int)$duration;
+
+        $timeOffStmt = $pdo->prepare('
+            SELECT 1 FROM employee_time_off
+            WHERE employee_id = ? AND date_from <= ? AND date_to >= ?
+            LIMIT 1
+        ');
+        $timeOffStmt->execute([$employeeId, $date, $date]);
+        if ($timeOffStmt->fetchColumn()) {
+            return [];
+        }
+
+        $availabilityStmt = $pdo->prepare('
+            SELECT start_time, end_time
+            FROM employee_availability
+            WHERE employee_id = ? AND day_of_week = ?
+            ORDER BY start_time
+        ');
+        $availabilityStmt->execute([$employeeId, (int)date('w', strtotime($date))]);
+        $availability = $availabilityStmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($availability === []) {
+            return [];
+        }
+
+        $reservationsStmt = $pdo->prepare('
+            SELECT start_time, end_time
+            FROM reservations
+            WHERE employee_id = ? AND reservation_date = ? AND status_id <> 4
+        ');
+        $reservationsStmt->execute([$employeeId, $date]);
+        $reservations = $reservationsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $toMinutes = static function (string $time): int {
+            return ((int)substr($time, 0, 2) * 60) + (int)substr($time, 3, 2);
+        };
+        $busyIntervals = array_map(
+            static fn(array $reservation): array => [
+                $toMinutes($reservation['start_time']),
+                $toMinutes($reservation['end_time']),
+            ],
+            $reservations
+        );
+
+        $slots = [];
+        $today = date('Y-m-d');
+        $currentMinutes = (int)date('G') * 60 + (int)date('i');
+        foreach ($availability as $hours) {
+            $shiftStart = $toMinutes($hours['start_time']);
+            $shiftEnd = $toMinutes($hours['end_time']);
+            for ($start = $shiftStart; $start + $duration <= $shiftEnd; $start += 15) {
+                if ($date === $today && $start <= $currentMinutes) {
+                    continue;
+                }
+
+                $end = $start + $duration;
+                $overlapsReservation = false;
+                foreach ($busyIntervals as [$busyStart, $busyEnd]) {
+                    if ($start < $busyEnd && $end > $busyStart) {
+                        $overlapsReservation = true;
+                        break;
+                    }
+                }
+                if (!$overlapsReservation) {
+                    $slots[sprintf('%02d:%02d:00', intdiv($start, 60), $start % 60)] = true;
+                }
+            }
+        }
+
+        return array_keys($slots);
+    }
+
+    private function validDate(string $date): bool
+    {
+        $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
+        return $parsed !== false && $parsed->format('Y-m-d') === $date;
     }
 }
