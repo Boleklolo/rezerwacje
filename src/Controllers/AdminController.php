@@ -45,7 +45,7 @@ class AdminController
                 <a class="btn" href="/admin/uslugi">Usługi</a>
                 <a class="btn" href="/admin/pracownicy">Pracownicy</a>
                 <a class="btn" href="/admin/rezerwacje">Rezerwacje</a>
-                <a class="btn" href="/admin/uzytkownicy">Użytkownicy</a>
+                <a class="btn" href="/admin/kalendarz">Kalendarz</a>                <a class="btn" href="/admin/uzytkownicy">Użytkownicy</a>
                 <a class="btn" href="/admin/urlopy">Urlopy i dni wolne</a>
                 <a class="btn" href="/admin/historia">Historia zmian</a>
                 <a class="btn" href="/admin/logi">Log administratora</a>
@@ -1119,6 +1119,157 @@ class AdminController
 
         header('Location: /admin/rezerwacje');
         exit;
+    }
+
+    public function calendar(): void
+    {
+        $pdo = Database::get(); //pdw pdw
+        $employees = $pdo->query('
+            SELECT e.id, u.name, u.surname FROM employees e JOIN users u ON e.user_id = u.id ORDER BY u.surname, u.name
+        ')->fetchAll(PDO::FETCH_ASSOC);
+
+        $employeeOptions = '<option value="0">-- Wszyscy --</option>';
+        foreach ($employees as $e) {
+            $employeeOptions .= '<option value="' . (int)$e['id'] . '">' . htmlspecialchars($e['name'] . ' ' . $e['surname']) . '</option>';
+        }
+
+        $content = '
+            <div class="admin-page">
+            <div>
+            <h1>Kalendarz rezerwacji</h1>
+            ' . flash() . '
+            <div class="card">
+                <div class="admin-filter-form">
+                    <label>Pracownik<br><select id="calendar-employee">' . $employeeOptions . '</select></label>
+                </div>
+                <div class="admin-calendar-legend">
+                    <span style="--dot:#f59e0b">Oczekująca</span>
+                    <span style="--dot:#2563eb">Potwierdzona</span>
+                    <span style="--dot:#16a34a">Zrealizowana</span>
+                    <span style="--dot:#94a3b8">Anulowana</span>
+                    <span style="--dot:#fca5a5">Urlop / dzień wolny</span>
+                </div>
+            </div>
+            <div id="admin-calendar" data-events-url="/admin/kalendarz/wydarzenia"></div>
+            <div id="calendar-details" class="card" hidden></div>
+            <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
+            </div>
+            </div>
+            <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+            <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/locales/pl.global.min.js"></script>
+        ';
+        view('Kalendarz', $content);
+    }
+
+    public function calendarEvents(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+
+        $rawStart = $_GET['start'] ?? '';
+        $rawEnd = $_GET['end'] ?? '';
+        $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if (!is_string($rawStart) || !is_string($rawEnd) || $employeeId === false || $employeeId < 0 ||
+            !$this->validDate(substr($rawStart, 0, 10)) || !$this->validDate(substr($rawEnd, 0, 10)) ||
+            substr($rawEnd, 0, 10) <= substr($rawStart, 0, 10)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Nieprawidłowy zakres dat.']);
+            return;
+        }
+        // FullCalendar wysyla pelny znacznik czasu, interesuje nas sama data
+        $start = substr($rawStart, 0, 10);
+        $end = substr($rawEnd, 0, 10);
+
+        $pdo = Database::get();
+        $sql = '
+            SELECT r.id, r.employee_id, r.reservation_date, r.start_time, r.end_time, r.price_at_booking,
+                   rs.code AS status_code, rs.label AS status_label,
+                   s.name AS service_name,
+                   cu.name AS client_name, cu.surname AS client_surname,
+                   eu.name AS employee_name, eu.surname AS employee_surname
+            FROM reservations r
+            JOIN reservation_statuses rs ON r.status_id = rs.id
+            JOIN services s ON r.service_id = s.id
+            JOIN users cu ON r.user_id = cu.id
+            JOIN employees e ON r.employee_id = e.id
+            JOIN users eu ON e.user_id = eu.id
+            WHERE r.reservation_date >= ? AND r.reservation_date < ?
+        ';
+        $params = [$start, $end];
+        if ($employeeId > 0) {
+            $sql .= ' AND r.employee_id = ?';
+            $params[] = $employeeId;
+        }
+        $sql .= ' ORDER BY r.reservation_date, r.start_time';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+
+        $colors = ['pending' => '#f59e0b', 'confirmed' => '#2563eb', 'completed' => '#16a34a', 'cancelled' => '#94a3b8'];
+        $events = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $events[] = [
+                'id' => 'r' . (int)$r['id'],
+                'title' => $r['service_name'] . ' - ' . $r['client_surname'],
+                'start' => $r['reservation_date'] . 'T' . $r['start_time'],
+                'end' => $r['reservation_date'] . 'T' . $r['end_time'],
+                'color' => $colors[$r['status_code']] ?? '#64748b',
+                'extendedProps' => [
+                    'details' => [
+                        'Usługa' => $r['service_name'],
+                        'Klient' => $r['client_name'] . ' ' . $r['client_surname'],
+                        'Pracownik' => $r['employee_name'] . ' ' . $r['employee_surname'],
+                        'Termin' => $this->formatDate($r['reservation_date']) . ', ' . substr($r['start_time'], 0, 5) . ' - ' . substr($r['end_time'], 0, 5),
+                        'Cena' => number_format((float)$r['price_at_booking'], 2, ',', ' ') . ' zł',
+                        'Status' => $r['status_label'],
+                    ],
+                    'link' => '/admin/rezerwacje?' . http_build_query([
+                        'date' => $r['reservation_date'],
+                        'employee_id' => (int)$r['employee_id'],
+                    ]),
+                    'linkLabel' => 'Zmień status w rezerwacjach',
+                ],
+            ];
+        }
+
+        // Urlopy jako wydarzenia calodniowe (date_to wlacznie, w FullCalendar koniec jest wylaczny)
+        $sql = '
+            SELECT t.id, t.employee_id, t.date_from, t.date_to, t.reason, u.name, u.surname
+            FROM employee_time_off t
+            JOIN employees e ON e.id = t.employee_id
+            JOIN users u ON u.id = e.user_id
+            WHERE t.date_from < ? AND t.date_to >= ?
+        ';
+        $params = [$end, $start];
+        if ($employeeId > 0) {
+            $sql .= ' AND t.employee_id = ?';
+            $params[] = $employeeId;
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $t) {
+            $lastDay = \DateTime::createFromFormat('!Y-m-d', $t['date_to']); // JAK MI SIE JUZ NIE HCCE
+            $events[] = [
+                'id' => 't' . (int)$t['id'],
+                'title' => 'Urlop: ' . $t['name'] . ' ' . $t['surname'],
+                'start' => $t['date_from'],
+                'end' => $lastDay->modify('+1 day')->format('Y-m-d'),
+                'allDay' => true,
+                'color' => '#fca5a5',
+                'textColor' => '#7f1d1d',
+                'extendedProps' => [
+                    'details' => [
+                        'Pracownik' => $t['name'] . ' ' . $t['surname'],
+                        'Od' => $this->formatDate($t['date_from']),
+                        'Do' => $this->formatDate($t['date_to']),
+                        'Powód' => $t['reason'] ?? '-',
+                    ],
+                    'link' => '/admin/urlopy?employee_id=' . (int)$t['employee_id'],
+                    'linkLabel' => 'Zarządzaj urlopami',
+                ],
+            ];
+        }
+
+        echo json_encode($events, JSON_UNESCAPED_UNICODE); // Apollo10 do bazy, lecimy z góry na dół
     }
 
     public function users(): void

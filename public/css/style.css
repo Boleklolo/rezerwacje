@@ -590,3 +590,70 @@ button.danger:hover {
         grid-template-columns: 1fr;
     }
 }
+
+#admin-calendar {
+    background: white;
+    padding: 1rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.07);
+}
+
+.admin-calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    color: #64748b;
+}
+
+.admin-calendar-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.4rem;
+    border-radius: 50%;
+    background: var(--dot);
+}
+
+/* Reset globalnych (duze slowo!!!!) styli tabel, zeby nie psuly FullCalendar */
+.admin-page .fc table {
+    display: table;
+    overflow: visible;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+    white-space: normal;
+}
+
+.admin-page .fc th,
+.admin-page .fc td {
+    padding: 0;
+}
+
+.admin-page .fc th {
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    white-space: normal;
+}
+
+.admin-page .fc tr:hover td {
+    background: transparent;
+}
+
+.admin-page .fc .fc-toolbar-title {
+    margin-bottom: 0;
+    font-size: 1.4rem;
+}
+
+#calendar-details p {
+    margin-bottom: 0.4rem;
+}
+
+#calendar-details .btn {
+    margin-top: 0.75rem;
+}

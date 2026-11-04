@@ -100,6 +100,7 @@ $router->get('/admin/rezerwacje', [AdminController::class, 'reservations']);
 $router->post('/admin/rezerwacje/status', [AdminController::class, 'reservationStatus']);
 $router->get('/admin/uzytkownicy', [AdminController::class, 'users']);
 $router->post('/admin/uzytkownicy/aktywnosc', [AdminController::class, 'userToggle']);
-// itd.
+$router->get('/admin/kalendarz', [AdminController::class, 'calendar']);
+$router->get('/admin/kalendarz/wydarzenia', [AdminController::class, 'calendarEvents']);// itd.
 
 $router->dispatch($_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI']);

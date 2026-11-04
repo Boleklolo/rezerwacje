@@ -8,8 +8,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($title ?? 'Rezerwacje') ?></title>
     <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/skrypty.js" defer></script>
     <!-- Czy MAK doda boostrapa? Oto jest pytanie -->
     <!-- Dzieki ze zostawiles miejsce ale nie -->
+     <!-- ok -->
 </head>
 <body>
     <header>
