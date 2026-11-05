@@ -610,6 +610,12 @@ button.danger:hover {
     text-align: center;
 }
 
+.admin-dashboard-nav .btn:last-child {
+    grid-column: 2 / 4;
+    width: 50%;
+    justify-self: center;
+}
+
 @media (max-width: 700px) {
     .admin-page {
         padding: 0.5rem 0;
@@ -627,6 +633,11 @@ button.danger:hover {
 
     .admin-dashboard .admin-dashboard-nav {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-dashboard-nav .btn:last-child {
+        grid-column: 1 / -1;
+        width: min(100%, 22rem);
     }
 }
 

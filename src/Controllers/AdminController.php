@@ -1283,58 +1283,137 @@ class AdminController
     public function adminLogs(): void
     {
         $pdo = Database::get();
+        $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        if (mb_strlen($search) > 100) {
+            http_response_code(400);
+            exit('Fraza wyszukiwania jest za długa.');
+        }
+
         $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
         if ($page === false || $page < 1) {
             http_response_code(400);
             exit('Nieprawidłowy numer strony.');
         }
 
+        [$where, $params] = $this->adminLogSearchWhere($search);
+        $countStmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM admin_logs l JOIN users u ON u.id = l.admin_id ' . $where
+        );
+        $countStmt->execute($params);
+        $totalRows = (int)$countStmt->fetchColumn();
         $perPage = 50;
-        $totalRows = (int)$pdo->query('SELECT COUNT(*) FROM admin_logs')->fetchColumn();
         $totalPages = max(1, (int)ceil($totalRows / $perPage));
         $page = min($page, $totalPages);
         $offset = ($page - 1) * $perPage;
 
-        $stmt = $pdo->prepare('
-            SELECT l.created_at, l.action, l.target_table, l.target_id,
-                   u.name AS admin_name, u.surname AS admin_surname
-            FROM admin_logs l
-            JOIN users u ON u.id = l.admin_id
-            ORDER BY l.created_at DESC, l.id DESC
-            LIMIT ? OFFSET ?
-        ');
-        $stmt->bindValue(1, $perPage, PDO::PARAM_INT);
-        $stmt->bindValue(2, $offset, PDO::PARAM_INT);
+        $stmt = $pdo->prepare(
+            'SELECT l.created_at, l.action, l.target_table, l.target_id,
+                    u.name AS admin_name, u.surname AS admin_surname
+             FROM admin_logs l
+             JOIN users u ON u.id = l.admin_id ' . $where . '
+             ORDER BY l.created_at DESC, l.id DESC
+             LIMIT ? OFFSET ?'
+        );
+        foreach ($params as $index => $param) {
+            $stmt->bindValue($index + 1, $param, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(count($params) + 1, $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(count($params) + 2, $offset, PDO::PARAM_INT);
         $stmt->execute();
 
+        $actionLabels = $this->adminLogActionLabels();
+        $targetLabels = $this->adminLogTargetLabels();
         $rowsHtml = '';
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $target = $row['target_table'];
+            $action = $actionLabels[$row['action']] ?? $row['action'];
+            $target = $targetLabels[$row['target_table']] ?? $row['target_table'];
             if ($row['target_id'] !== null) {
                 $target .= ' #' . (int)$row['target_id'];
             }
+            $date = \DateTime::createFromFormat('!Y-m-d H:i:s', $row['created_at']);
+            $formattedDate = $date !== false ? $date->format('d.m.Y H:i:s') : $row['created_at'];
             $rowsHtml .= '<tr>
-                <td>' . htmlspecialchars($row['created_at']) . '</td>
+                <td>' . htmlspecialchars($formattedDate) . '</td>
                 <td>' . htmlspecialchars($row['admin_name'] . ' ' . $row['admin_surname']) . '</td>
-                <td>' . htmlspecialchars($row['action']) . '</td>
+                <td>' . htmlspecialchars($action) . '</td>
                 <td>' . htmlspecialchars($target) . '</td>
             </tr>';
         }
 
-        $pagination = $this->adminPagination('/admin/logi', $page, $totalPages);
+        $pagination = $this->adminPagination('/admin/logi', $page, $totalPages, ['q' => $search]);
         $content = '
             <div class="admin-page"><div>
             <h1>Log administratora</h1>
-            <p>Ostatnie operacje wykonane w panelu administracyjnym.</p>
+            <p>Historia operacji wykonanych w panelu administracyjnym.</p>
+            <form method="get" action="/admin/logi" class="card admin-filter-form">
+                <label>Szukaj w logu<br><input type="search" name="q" value="' . htmlspecialchars($search) . '" placeholder="Administrator, operacja, obiekt, numer lub data" maxlength="100"></label>
+                <button type="submit">Szukaj</button>
+                <a class="btn secondary" href="/admin/logi">Wyczyść</a>
+                <a class="btn secondary" href="/admin/logi/eksport?' . htmlspecialchars(http_build_query(['q' => $search])) . '">Pobierz CSV</a>
+            </form>
+            <p>Wyniki: ' . $totalRows . '</p>
             <table>
-                <tr><th>Data</th><th>Administrator</th><th>Operacja</th><th>Obiekt</th></tr>
-                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="4">Brak zapisanych operacji.</td></tr>') . '
+                <tr><th>Data i godzina</th><th>Administrator</th><th>Operacja</th><th>Obiekt</th></tr>
+                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="4">Brak operacji pasujących do wyszukiwania.</td></tr>') . '
             </table>
             ' . $pagination . '
             <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
             </div></div>
         ';
         view('Log administratora', $content);
+    }
+
+    public function adminLogsExport(): void
+    {
+        $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        if (mb_strlen($search) > 100) {
+            http_response_code(400);
+            exit('Fraza wyszukiwania jest za długa.');
+        }
+
+        [$where, $params] = $this->adminLogSearchWhere($search);
+        $stmt = Database::get()->prepare(
+            'SELECT l.created_at, l.action, l.target_table, l.target_id,
+                    u.name AS admin_name, u.surname AS admin_surname
+             FROM admin_logs l
+             JOIN users u ON u.id = l.admin_id ' . $where . '
+             ORDER BY l.created_at DESC, l.id DESC'
+        );
+        $stmt->execute($params);
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="log-administratora-' . date('Y-m-d') . '.csv"');
+        header('X-Content-Type-Options: nosniff');
+        $output = fopen('php://output', 'wb');
+        if ($output === false) {
+            throw new \RuntimeException('Nie można otworzyć strumienia eksportu CSV.');
+        }
+
+        fwrite($output, "\xEF\xBB\xBF");
+        fputcsv($output, ['Data i godzina', 'Administrator', 'Operacja', 'Obiekt'], ';', '"', '');
+        $actionLabels = $this->adminLogActionLabels();
+        $targetLabels = $this->adminLogTargetLabels();
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $target = $targetLabels[$row['target_table']] ?? $row['target_table'];
+            if ($row['target_id'] !== null) {
+                $target .= ' #' . (int)$row['target_id'];
+            }
+            $date = \DateTime::createFromFormat('!Y-m-d H:i:s', $row['created_at']);
+            $values = [
+                $date !== false ? $date->format('d.m.Y H:i:s') : $row['created_at'],
+                $row['admin_name'] . ' ' . $row['admin_surname'],
+                $actionLabels[$row['action']] ?? $row['action'],
+                $target,
+            ];
+            foreach ($values as &$value) {
+                if (preg_match('/^[\s]*[=+\-@\t\r]/u', $value)) {
+                    $value = "'" . $value;
+                }
+            }
+            unset($value);
+            fputcsv($output, $values, ';', '"', '');
+        }
+        fclose($output);
     }
 
     public function reservationStatus(): void
@@ -1564,6 +1643,13 @@ class AdminController
             $where = ' WHERE name LIKE ? OR surname LIKE ? OR email LIKE ? OR role LIKE ?';
             $term = '%' . $search . '%';
             $params = [$term, $term, $term, $term];
+            $roleSearch = match (mb_strtolower($search)) {
+                'klient', 'klienci', 'client', 'clients' => 'client',
+                'pracownik', 'pracownicy', 'employee', 'employees' => 'employee',
+                'administrator', 'administratorzy', 'admin', 'admins' => 'admin',
+                default => null,
+            };
+            if ($roleSearch !== null) { $where = ' WHERE name LIKE ? OR surname LIKE ? OR email LIKE ? OR role LIKE ? OR role = ?'; $params[] = $roleSearch; }
         }
 
         $countStmt = $pdo->prepare('SELECT COUNT(*) FROM users' . $where);
@@ -1588,7 +1674,7 @@ class AdminController
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($u['name'] . ' ' . $u['surname']) . '</td>
                 <td>' . htmlspecialchars($u['email']) . '</td>
-                <td>' . htmlspecialchars($u['role']) . '</td>
+                <td>' . htmlspecialchars(['client' => 'Klient', 'employee' => 'Pracownik', 'admin' => 'Administrator'][$u['role']] ?? $u['role']) . '</td>
                 <td>' . $statusLabel . '</td>
                 <td>
                     <form method="post" action="/admin/uzytkownicy/aktywnosc" class="admin-inline-form">
@@ -1616,7 +1702,7 @@ class AdminController
             <h1>Użytkownicy</h1>
             ' . flash() . '
             <form method="get" action="/admin/uzytkownicy" class="card admin-filter-form">
-                <label>Szukaj użytkownika<br><input type="search" name="q" value="' . htmlspecialchars($search) . '" placeholder="Imię, nazwisko, e-mail lub rola"></label>
+                <label>Szukaj użytkownika<br><input type="search" name="q" value="' . htmlspecialchars($search) . '" placeholder="Imię, nazwisko, e-mail lub rola (np. Klient / client)"></label>
                 <button type="submit">Szukaj</button>
                 <a class="btn secondary" href="/admin/uzytkownicy">Wyczyść</a>
             </form>
@@ -1665,6 +1751,81 @@ class AdminController
         exit;
     }
 
+    private function adminLogSearchWhere(string $search): array
+    {
+        if ($search === '') {
+            return ['', []];
+        }
+
+        $term = '%' . $search . '%';
+        $actionCodes = [];
+        foreach ($this->adminLogActionLabels() as $code => $label) {
+            if (mb_stripos($label, $search) !== false) {
+                $actionCodes[] = $code;
+            }
+        }
+        $targetCodes = [];
+        foreach ($this->adminLogTargetLabels() as $code => $label) {
+            if (mb_stripos($label, $search) !== false) {
+                $targetCodes[] = $code;
+            }
+        }
+
+        $where = ' WHERE (u.name LIKE ? OR u.surname LIKE ? OR l.action LIKE ? OR l.target_table LIKE ? OR CAST(l.target_id AS CHAR) LIKE ? OR l.created_at LIKE ?';
+        $params = [$term, $term, $term, $term, $term, $term];
+        $date = \DateTime::createFromFormat('!d.m.Y', $search);
+        if ($date !== false && $date->format('d.m.Y') === $search) {
+            $where .= ' OR DATE(l.created_at) = ?';
+            $params[] = $date->format('Y-m-d');
+        }
+        if ($actionCodes !== []) {
+            $where .= ' OR l.action IN (' . implode(',', array_fill(0, count($actionCodes), '?')) . ')';
+            array_push($params, ...$actionCodes);
+        }
+        if ($targetCodes !== []) {
+            $where .= ' OR l.target_table IN (' . implode(',', array_fill(0, count($targetCodes), '?')) . ')';
+            array_push($params, ...$targetCodes);
+        }
+        return [$where . ')', $params];
+    }
+
+    private function adminLogActionLabels(): array
+    {
+        return [
+            'create_category' => 'Dodano kategorię',
+            'update_category' => 'Zmieniono kategorię',
+            'delete_category' => 'Usunięto kategorię',
+            'create_service' => 'Dodano usługę',
+            'update_service' => 'Zmieniono usługę',
+            'toggle_service' => 'Zmieniono aktywność usługi',
+            'delete_service' => 'Usunięto usługę',
+            'update_employee' => 'Zmieniono dane pracownika',
+            'update_employee_services' => 'Zmieniono usługi pracownika',
+            'add_availability' => 'Dodano dostępność pracownika',
+            'delete_availability' => 'Usunięto dostępność pracownika',
+            'add_time_off' => 'Dodano urlop lub dzień wolny',
+            'delete_time_off' => 'Usunięto urlop lub dzień wolny',
+            'change_reservation_status' => 'Zmieniono status rezerwacji',
+            'toggle_user' => 'Zmieniono aktywność użytkownika',
+            'confirm_reservation' => 'Potwierdzono rezerwację',
+            'cancel_reservation' => 'Anulowano rezerwację',
+        ];
+    }
+
+    private function adminLogTargetLabels(): array
+    {
+        return [
+            'service_categories' => 'Kategorie usług',
+            'services' => 'Usługi',
+            'employees' => 'Pracownicy',
+            'employee_services' => 'Usługi przypisane pracownikom',
+            'employee_availability' => 'Dostępność pracowników',
+            'employee_time_off' => 'Urlopy i dni wolne',
+            'reservations' => 'Rezerwacje',
+            'users' => 'Użytkownicy',
+        ];
+    }
+
     private function validDate(string $date): bool
     {
         $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
@@ -1677,7 +1838,7 @@ class AdminController
         return $parsed !== false ? $parsed->format('d.m.Y') : $date;
     }
 
-    private function adminPagination(string $path, int $page, int $totalPages): string
+    private function adminPagination(string $path, int $page, int $totalPages, array $query = []): string
     {
         if ($totalPages <= 1) {
             return '';
@@ -1685,11 +1846,11 @@ class AdminController
 
         $links = '<nav class="admin-nav" aria-label="Stronicowanie">';
         if ($page > 1) {
-            $links .= '<a class="btn secondary" href="' . $path . '?page=' . ($page - 1) . '">Poprzednia</a>';
+            $links .= '<a class="btn secondary" href="' . $path . '?' . htmlspecialchars(http_build_query(array_merge($query, ['page' => $page - 1]))) . '">Poprzednia</a>';
         }
         $links .= '<span>Strona ' . $page . ' z ' . $totalPages . '</span>';
         if ($page < $totalPages) {
-            $links .= '<a class="btn secondary" href="' . $path . '?page=' . ($page + 1) . '">Następna</a>';
+            $links .= '<a class="btn secondary" href="' . $path . '?' . htmlspecialchars(http_build_query(array_merge($query, ['page' => $page + 1]))) . '">Następna</a>';
         }
         $links .= '</nav>';
         return $links;

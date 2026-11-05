@@ -101,6 +101,7 @@ $router->get('/admin/rezerwacje/eksport', [AdminController::class, 'reservationE
 $router->post('/admin/rezerwacje/status', [AdminController::class, 'reservationStatus']);
 $router->get('/admin/historia', [AdminController::class, 'reservationHistory']);
 $router->get('/admin/logi', [AdminController::class, 'adminLogs']);
+$router->get('/admin/logi/eksport', [AdminController::class, 'adminLogsExport']);
 $router->get('/admin/uzytkownicy', [AdminController::class, 'users']);
 $router->post('/admin/uzytkownicy/aktywnosc', [AdminController::class, 'userToggle']);
 $router->get('/admin/kalendarz', [AdminController::class, 'calendar']);
