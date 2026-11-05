@@ -27,6 +27,61 @@ class AdminController
         $totalRes  = $pdo->query("SELECT COUNT(*) FROM reservations")->fetchColumn();
         $todayRes  = $pdo->query("SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()")->fetchColumn();
 
+        $statusStats = $pdo->query('
+            SELECT rs.label, COUNT(r.id) AS reservation_count
+            FROM reservation_statuses rs
+            LEFT JOIN reservations r ON r.status_id = rs.id
+            GROUP BY rs.id, rs.label
+            ORDER BY rs.id
+        ')->fetchAll(PDO::FETCH_ASSOC);
+        $maxStatusCount = max(array_map(
+            static fn(array $status): int => (int)$status['reservation_count'],
+            $statusStats
+        ) ?: [0]);
+
+        $statusStatsHtml = '';
+        foreach ($statusStats as $status) {
+            $count = (int)$status['reservation_count'];
+            $width = $maxStatusCount > 0 ? (int)round($count / $maxStatusCount * 100) : 0;
+            $label = htmlspecialchars($status['label']);
+            $statusStatsHtml .= '
+                <div class="admin-chart-row">
+                    <div class="admin-chart-label"><span>' . $label . '</span><strong>' . $count . '</strong></div>
+                    <div class="admin-chart-track" role="img" aria-label="' . $label . ': ' . $count . ' rezerwacji">
+                        <span style="width: ' . $width . '%"></span>
+                    </div>
+                </div>
+            ';
+        }
+
+        $popularServices = $pdo->query('
+            SELECT s.name, COUNT(r.id) AS reservation_count
+            FROM services s
+            JOIN reservations r ON r.service_id = s.id
+            GROUP BY s.id, s.name
+            ORDER BY reservation_count DESC, s.name
+            LIMIT 5
+        ')->fetchAll(PDO::FETCH_ASSOC);
+        $maxServiceCount = max(array_map(
+            static fn(array $service): int => (int)$service['reservation_count'],
+            $popularServices
+        ) ?: [0]);
+
+        $popularServicesHtml = '';
+        foreach ($popularServices as $service) {
+            $count = (int)$service['reservation_count'];
+            $width = $maxServiceCount > 0 ? (int)round($count / $maxServiceCount * 100) : 0;
+            $name = htmlspecialchars($service['name']);
+            $popularServicesHtml .= '
+                <div class="admin-chart-row">
+                    <div class="admin-chart-label"><span>' . $name . '</span><strong>' . $count . '</strong></div>
+                    <div class="admin-chart-track" role="img" aria-label="' . $name . ': ' . $count . ' rezerwacji">
+                        <span style="width: ' . $width . '%"></span>
+                    </div>
+                </div>
+            ';
+        }
+
         $content = '
             <div class="admin-page admin-dashboard">
             <div>
@@ -39,6 +94,16 @@ class AdminController
                 <div class="card"><h2>' . $totalRes . '</h2><p class="text-muted">Wszystkie rezerwacje</p></div>
                 <div class="card"><h2>' . $todayRes . '</h2><p class="text-muted">Rezerwacje na dziś</p></div>
             </div>
+            <section class="admin-dashboard-charts" aria-label="Statystyki rezerwacji">
+                <div class="card">
+                    <h2>Rezerwacje według statusu</h2>
+                    ' . ($statusStatsHtml !== '' ? $statusStatsHtml : '<p class="text-muted">Brak danych.</p>') . '
+                </div>
+                <div class="card">
+                    <h2>Najpopularniejsze usługi</h2>
+                    ' . ($popularServicesHtml !== '' ? $popularServicesHtml : '<p class="text-muted">Brak rezerwacji usług.</p>') . '
+                </div>
+            </section>
             <h2 class="admin-dashboard-title">Zarządzanie</h2>
             <nav class="admin-nav admin-dashboard-nav" aria-label="Zarządzanie panelem">
                 <a class="btn" href="/admin/kategorie">Kategorie</a>
@@ -1062,6 +1127,216 @@ class AdminController
         view('Rezerwacje', $content);
     }
 
+    public function reservationExport(): void
+    {
+        $rawDate = $_GET['date'] ?? '';
+        $statusId = filter_var($_GET['status_id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if (!is_string($rawDate) || $statusId === false || $statusId < 0 ||
+            $employeeId === false || $employeeId < 0) {
+            http_response_code(400);
+            exit('Nieprawidłowe filtry eksportu.');
+        }
+
+        $date = trim($rawDate);
+        if ($date !== '' && !$this->validDate($date)) {
+            http_response_code(400);
+            exit('Nieprawidłowa data eksportu.');
+        }
+
+        $sql = '
+            SELECT r.reservation_date, r.start_time, r.end_time,
+                   cu.name AS client_name, cu.surname AS client_surname,
+                   cu.email AS client_email,
+                   eu.name AS employee_name, eu.surname AS employee_surname,
+                   s.name AS service_name, r.price_at_booking, rs.label AS status_label
+            FROM reservations r
+            JOIN reservation_statuses rs ON rs.id = r.status_id
+            JOIN services s ON s.id = r.service_id
+            JOIN users cu ON cu.id = r.user_id
+            JOIN employees e ON e.id = r.employee_id
+            JOIN users eu ON eu.id = e.user_id
+            WHERE 1 = 1
+        ';
+        $params = [];
+        if ($date !== '') {
+            $sql .= ' AND r.reservation_date = ?';
+            $params[] = $date;
+        }
+        if ($statusId > 0) {
+            $sql .= ' AND r.status_id = ?';
+            $params[] = $statusId;
+        }
+        if ($employeeId > 0) {
+            $sql .= ' AND r.employee_id = ?';
+            $params[] = $employeeId;
+        }
+        $sql .= ' ORDER BY r.reservation_date DESC, r.start_time DESC';
+
+        $stmt = Database::get()->prepare($sql);
+        $stmt->execute($params);
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="rezerwacje-' . date('Y-m-d') . '.csv"');
+        header('X-Content-Type-Options: nosniff');
+        $output = fopen('php://output', 'wb');
+        if ($output === false) {
+            throw new \RuntimeException('Unable to open CSV output stream.');
+        }
+
+        fwrite($output, "\xEF\xBB\xBF");
+        fputcsv($output, [
+            'Data',
+            'Godzina od',
+            'Godzina do',
+            'Klient',
+            'E-mail klienta',
+            'Pracownik',
+            'Usługa',
+            'Cena (zł)',
+            'Status',
+        ], ';', '"', '');
+
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $text = static function (string $value): string {
+                return preg_match('/^[\s]*[=+\-@\t\r]/u', $value) ? "'" . $value : $value;
+            };
+            fputcsv($output, [
+                $row['reservation_date'],
+                substr($row['start_time'], 0, 5),
+                substr($row['end_time'], 0, 5),
+                $text($row['client_name'] . ' ' . $row['client_surname']),
+                $text($row['client_email']),
+                $text($row['employee_name'] . ' ' . $row['employee_surname']),
+                $text($row['service_name']),
+                number_format((float)$row['price_at_booking'], 2, ',', ''),
+                $text($row['status_label']),
+            ], ';', '"', '');
+        }
+
+        fclose($output);
+    }
+
+    public function reservationHistory(): void
+    {
+        $pdo = Database::get();
+        $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+        if ($page === false || $page < 1) {
+            http_response_code(400);
+            exit('Nieprawidłowy numer strony.');
+        }
+
+        $perPage = 50;
+        $totalRows = (int)$pdo->query('SELECT COUNT(*) FROM reservation_status_history')->fetchColumn();
+        $totalPages = max(1, (int)ceil($totalRows / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+
+        $stmt = $pdo->prepare('
+            SELECT h.changed_at, h.reservation_id, h.old_status_id, h.new_status_id,
+                   old_status.label AS old_status, new_status.label AS new_status,
+                   actor.name AS actor_name, actor.surname AS actor_surname,
+                   r.reservation_date, r.start_time
+            FROM reservation_status_history h
+            LEFT JOIN reservation_statuses old_status ON old_status.id = h.old_status_id
+            JOIN reservation_statuses new_status ON new_status.id = h.new_status_id
+            JOIN users actor ON actor.id = h.changed_by
+            LEFT JOIN reservations r ON r.id = h.reservation_id
+            ORDER BY h.changed_at DESC, h.id DESC
+            LIMIT ? OFFSET ?
+        ');
+        $stmt->bindValue(1, $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(2, $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $rowsHtml = '';
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $oldStatus = $row['old_status'] === null ? '—' : htmlspecialchars($row['old_status']);
+            $reservation = $row['reservation_date'] === null
+                ? 'Rezerwacja #' . (int)$row['reservation_id'] . ' (usunięta)'
+                : '#' . (int)$row['reservation_id'] . ' · ' .
+                    $this->formatDate($row['reservation_date']) . ' ' . substr($row['start_time'], 0, 5);
+            $rowsHtml .= '<tr>
+                <td>' . htmlspecialchars($row['changed_at']) . '</td>
+                <td>' . htmlspecialchars($reservation) . '</td>
+                <td>' . $oldStatus . ' → ' . htmlspecialchars($row['new_status']) . '</td>
+                <td>' . htmlspecialchars($row['actor_name'] . ' ' . $row['actor_surname']) . '</td>
+            </tr>';
+        }
+
+        $pagination = $this->adminPagination('/admin/historia', $page, $totalPages);
+        $content = '
+            <div class="admin-page"><div>
+            <h1>Historia zmian rezerwacji</h1>
+            <p>Zmiany statusów rezerwacji zapisane w systemie.</p>
+            <table>
+                <tr><th>Data zmiany</th><th>Rezerwacja</th><th>Zmiana statusu</th><th>Zmienił(a)</th></tr>
+                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="4">Brak zapisanych zmian.</td></tr>') . '
+            </table>
+            ' . $pagination . '
+            <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
+            </div></div>
+        ';
+        view('Historia zmian rezerwacji', $content);
+    }
+
+    public function adminLogs(): void
+    {
+        $pdo = Database::get();
+        $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
+        if ($page === false || $page < 1) {
+            http_response_code(400);
+            exit('Nieprawidłowy numer strony.');
+        }
+
+        $perPage = 50;
+        $totalRows = (int)$pdo->query('SELECT COUNT(*) FROM admin_logs')->fetchColumn();
+        $totalPages = max(1, (int)ceil($totalRows / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+
+        $stmt = $pdo->prepare('
+            SELECT l.created_at, l.action, l.target_table, l.target_id,
+                   u.name AS admin_name, u.surname AS admin_surname
+            FROM admin_logs l
+            JOIN users u ON u.id = l.admin_id
+            ORDER BY l.created_at DESC, l.id DESC
+            LIMIT ? OFFSET ?
+        ');
+        $stmt->bindValue(1, $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(2, $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $rowsHtml = '';
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $target = $row['target_table'];
+            if ($row['target_id'] !== null) {
+                $target .= ' #' . (int)$row['target_id'];
+            }
+            $rowsHtml .= '<tr>
+                <td>' . htmlspecialchars($row['created_at']) . '</td>
+                <td>' . htmlspecialchars($row['admin_name'] . ' ' . $row['admin_surname']) . '</td>
+                <td>' . htmlspecialchars($row['action']) . '</td>
+                <td>' . htmlspecialchars($target) . '</td>
+            </tr>';
+        }
+
+        $pagination = $this->adminPagination('/admin/logi', $page, $totalPages);
+        $content = '
+            <div class="admin-page"><div>
+            <h1>Log administratora</h1>
+            <p>Ostatnie operacje wykonane w panelu administracyjnym.</p>
+            <table>
+                <tr><th>Data</th><th>Administrator</th><th>Operacja</th><th>Obiekt</th></tr>
+                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="4">Brak zapisanych operacji.</td></tr>') . '
+            </table>
+            ' . $pagination . '
+            <p class="mt-2"><a href="/admin">Powrót do panelu</a></p>
+            </div></div>
+        ';
+        view('Log administratora', $content);
+    }
+
     public function reservationStatus(): void
     {
         validateCsrf();
@@ -1400,6 +1675,24 @@ class AdminController
     {
         $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
         return $parsed !== false ? $parsed->format('d.m.Y') : $date;
+    }
+
+    private function adminPagination(string $path, int $page, int $totalPages): string
+    {
+        if ($totalPages <= 1) {
+            return '';
+        }
+
+        $links = '<nav class="admin-nav" aria-label="Stronicowanie">';
+        if ($page > 1) {
+            $links .= '<a class="btn secondary" href="' . $path . '?page=' . ($page - 1) . '">Poprzednia</a>';
+        }
+        $links .= '<span>Strona ' . $page . ' z ' . $totalPages . '</span>';
+        if ($page < $totalPages) {
+            $links .= '<a class="btn secondary" href="' . $path . '?page=' . ($page + 1) . '">Następna</a>';
+        }
+        $links .= '</nav>';
+        return $links;
     }
 
     private function log(string $action, string $table, ?int $targetId): void

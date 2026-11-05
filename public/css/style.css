@@ -543,6 +543,51 @@ button.danger:hover {
     margin: 0;
 }
 
+.admin-dashboard-charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+}
+
+.admin-dashboard-charts .card {
+    margin: 0;
+}
+
+.admin-dashboard-charts h2 {
+    margin-bottom: 1rem;
+    font-size: 1.1rem;
+}
+
+.admin-chart-row + .admin-chart-row {
+    margin-top: 0.9rem;
+}
+
+.admin-chart-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.9rem;
+}
+
+.admin-chart-label span {
+    overflow-wrap: anywhere;
+}
+
+.admin-chart-track {
+    height: 0.55rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+.admin-chart-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #2563eb;
+}
+
 .admin-dashboard-title {
     margin: 1.75rem 0 0.75rem;
     font-size: 1.2rem;
