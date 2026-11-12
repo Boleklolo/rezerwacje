@@ -22,23 +22,18 @@ class ReservationController
 
     public function myReservations(): void
     {
-        //! Pobieramy rezerwacje tylko dla aktualnie zalogowanego usera
+        requireRole('client');
         $userId = (int)$_SESSION['user']['id'];
         $pdo = Database::get();
-        
-        // Łączenie z tabelami services, employees i users (żeby miec ładne nazwy zamiast samych ID)
         $stmt = $pdo->prepare('
-            SELECT 
-                r.id, 
-                r.reservation_date, 
-                r.start_time, 
-                r.end_time, 
-                rs.label AS status, 
-                r.price_at_booking, 
-                r.comment,
-                s.name AS service_name,
-                u.name AS employee_name,
-                u.surname AS employee_surname
+            SELECT r.id, r.reservation_date, r.start_time, r.end_time,
+                   rs.label AS status, r.price_at_booking, s.name AS service_name,
+                   u.name AS employee_name, u.surname AS employee_surname,
+                   CASE
+                       WHEN rs.code IN (\'pending\', \'confirmed\')
+                           AND TIMESTAMP(r.reservation_date, r.start_time) > NOW()
+                       THEN 1 ELSE 0
+                   END AS can_cancel
             FROM reservations r
             JOIN reservation_statuses rs ON r.status_id = rs.id
             JOIN services s ON r.service_id = s.id
@@ -50,41 +45,137 @@ class ReservationController
         $stmt->execute([$userId]);
         $reservations = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $listHtml = '';
-        if (empty($reservations)) {
-            $listHtml = '<p>Brak rezerwacji. Zrób swoją pierwszą!</p>';
-        } else {
-            $listHtml .= '<ul>';
-            foreach ($reservations as $res) {
-                $status = htmlspecialchars($res['status']);
-                $date = htmlspecialchars($res['reservation_date']);
-                $time = htmlspecialchars(substr($res['start_time'], 0, 5)) . ' - ' . htmlspecialchars(substr($res['end_time'], 0, 5));
-                $service = htmlspecialchars($res['service_name']);
-                $employee = htmlspecialchars($res['employee_name'] . ' ' . $res['employee_surname']);
-                $price = htmlspecialchars($res['price_at_booking']);
-
-                $listHtml .= "<li>
-                    <strong>{$date} ({$time})</strong> - {$service} u {$employee} | 
-                    Cena: {$price} zł | Status: <em>{$status}</em>
-                </li>";
+        $rowsHtml = '';
+        foreach ($reservations as $reservation) {
+            $date = \DateTime::createFromFormat('!Y-m-d', $reservation['reservation_date']);
+            $dateLabel = $date !== false ? $date->format('d.m.Y') : $reservation['reservation_date'];
+            $time = substr($reservation['start_time'], 0, 5) . '–' . substr($reservation['end_time'], 0, 5);
+            $cancelForm = '';
+            if ((int)$reservation['can_cancel'] === 1) {
+                $cancelForm = '<form method="post" action="/moje-rezerwacje/anuluj" onsubmit="return confirm(\'Czy na pewno chcesz anulować tę rezerwację?\')">' . csrfField() . '
+                    <input type="hidden" name="id" value="' . (int)$reservation['id'] . '">
+                    <button type="submit" class="danger">Anuluj rezerwację</button>
+                </form>';
             }
-            $listHtml .= '</ul>';
+
+            $rowsHtml .= '<tr>
+                <td>' . htmlspecialchars($dateLabel . ' ' . $time) . '</td>
+                <td>' . htmlspecialchars($reservation['service_name']) . '</td>
+                <td>' . htmlspecialchars($reservation['employee_name'] . ' ' . $reservation['employee_surname']) . '</td>
+                <td>' . htmlspecialchars(number_format((float)$reservation['price_at_booking'], 2, ',', ' ')) . ' zł</td>
+                <td>' . htmlspecialchars($reservation['status']) . '</td>
+                <td>' . $cancelForm . '</td>
+            </tr>';
         }
 
         $content = '
-            <h1>Moje Rezerwacje</h1>
+            <div class="admin-page"><div>
+            <h1>Moje rezerwacje</h1>
             ' . flash() . '
-            ' . $listHtml . '
-            <br>
-            <p><a href="/rezerwacja"><button>Nowa rezerwacja</button></a></p>
-            <p><a href="/logout">Wyloguj się</a></p>
+            <p><a class="btn" href="/rezerwacja">Nowa rezerwacja</a></p>
+            <table>
+                <tr><th>Termin</th><th>Usługa</th><th>Pracownik</th><th>Cena</th><th>Status</th><th>Akcja</th></tr>
+                ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="6">Brak rezerwacji.</td></tr>') . '
+            </table>
+            </div></div>
         ';
+        view('Moje rezerwacje', $content);
+    }
 
-        view('Moje Rezerwacje', $content);
+    public function cancel(): void
+    {
+        requireRole('client');
+        validateCsrf();
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0) {
+            setFlash('Nieprawidłowa rezerwacja.');
+            header('Location: /moje-rezerwacje');
+            exit;
+        }
+
+        $pdo = Database::get();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('
+                SELECT r.status_id, rs.code AS status_code,
+                       (TIMESTAMP(r.reservation_date, r.start_time) > NOW()) AS is_future
+                FROM reservations r
+                JOIN reservation_statuses rs ON rs.id = r.status_id
+                WHERE r.id = ? AND r.user_id = ?
+                FOR UPDATE
+            ');
+            $stmt->execute([$id, (int)$_SESSION['user']['id']]);
+            $reservation = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$reservation) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono rezerwacji.');
+                header('Location: /moje-rezerwacje');
+                exit;
+            }
+            if (!in_array($reservation['status_code'], ['pending', 'confirmed'], true) || !(int)$reservation['is_future']) {
+                $pdo->rollBack();
+                setFlash('Tej rezerwacji nie można już anulować.');
+                header('Location: /moje-rezerwacje');
+                exit;
+            }
+
+            $cancelledStatus = $pdo->prepare("SELECT id FROM reservation_statuses WHERE code = 'cancelled'");
+            $cancelledStatus->execute();
+            $cancelledStatusId = $cancelledStatus->fetchColumn();
+            if ($cancelledStatusId === false) {
+                $pdo->rollBack();
+                error_log('Reservation cancellation failed: cancelled status is missing.');
+                setFlash('Nie udało się anulować rezerwacji. Spróbuj ponownie później.');
+                header('Location: /moje-rezerwacje');
+                exit;
+            }
+
+            $update = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ?');
+            $update->execute([(int)$cancelledStatusId, $id]);
+            $history = $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES (?, ?, ?, ?)');
+            $history->execute([$id, (int)$reservation['status_id'], (int)$cancelledStatusId, (int)$_SESSION['user']['id']]);
+            $pdo->commit();
+            setFlash('Rezerwacja została anulowana.', 'success');
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Reservation cancellation failed: ' . $e->getMessage());
+            setFlash('Nie udało się anulować rezerwacji. Spróbuj ponownie.');
+        }
+
+        header('Location: /moje-rezerwacje');
+        exit;
+    }
+
+    public function employees(): void
+    {
+        requireRole('client');
+
+        $serviceId = filter_var($_GET['service_id'] ?? 0, FILTER_VALIDATE_INT);
+        header('Content-Type: application/json; charset=UTF-8');
+        if ($serviceId === false || $serviceId <= 0) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Wybierz prawidłową usługę.'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+
+        $stmt = Database::get()->prepare('
+            SELECT e.id, u.name, u.surname
+            FROM employees e
+            JOIN users u ON u.id = e.user_id
+            JOIN employee_services es ON es.employee_id = e.id
+            JOIN services s ON s.id = es.service_id
+            WHERE s.id = ? AND s.active = 1 AND e.active = 1 AND u.active = 1
+            ORDER BY u.surname, u.name
+        ');
+        $stmt->execute([$serviceId]);
+        echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function form(): void
     {
+        requireRole('client');
         $pdo = Database::get();
         $serviceId = filter_var($_GET['service_id'] ?? 0, FILTER_VALIDATE_INT);
         $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
@@ -182,14 +273,14 @@ class ReservationController
             ' . flash() . '
             <form method="get" action="/rezerwacja">
                 <label>Usługa<br>
-                    <select name="service_id" required>
+                    <select id="reservation-service" name="service_id" data-employees-url="/rezerwacja/pracownicy" required>
                         <option value="">-- Wybierz usługę --</option>
                         ' . $servicesOptions . '
                     </select>
                 </label><br><br>
 
                 <label>Pracownik<br>
-                    <select name="employee_id" required>
+                    <select id="reservation-employee" name="employee_id" required>
                         <option value="">-- Wybierz pracownika --</option>
                         ' . $employeesOptions . '
                     </select>
@@ -201,7 +292,7 @@ class ReservationController
 
                 <button type="submit">Pokaż dostępne godziny</button>
             </form>
-            ' . $slotsHtml . '
+            <div id="reservation-slots">' . $slotsHtml . '</div>
             <p><a href="/moje-rezerwacje">Powrót do listy</a></p>
             </div>
             </div>
@@ -214,147 +305,134 @@ class ReservationController
 
     public function store(): void
     {
+        requireRole('client');
         validateCsrf();
 
-        $userId          = (int)$_SESSION['user']['id'];
+        $userId = (int)$_SESSION['user']['id'];
         $serviceId = filter_var($_POST['service_id'] ?? 0, FILTER_VALIDATE_INT);
         $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
         $reservationDate = $_POST['reservation_date'] ?? '';
         $startTime = $_POST['start_time'] ?? '';
         $comment = $_POST['comment'] ?? '';
 
-        // Walidacja po stronie serwera
         if ($serviceId === false || $serviceId <= 0 ||
             $employeeId === false || $employeeId <= 0 ||
             !is_string($reservationDate) || !$this->validDate($reservationDate) ||
             !is_string($startTime) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $startTime) ||
             !is_string($comment) || mb_strlen($comment) > 255) {
-            setFlash('Wypełnij wszystkie wymagane pola.');
+            setFlash('Wypełnij wszystkie wymagane pola poprawnymi danymi.');
             header('Location: /rezerwacja');
             exit;
         }
-        $reservationDate = trim($reservationDate);
-        $startTime = trim($startTime);
-        $comment = trim($comment);
 
-        // Blokada rezerwacji w przeszłości
+        $startTime = strlen($startTime) === 5 ? $startTime . ':00' : $startTime;
+        $comment = trim($comment);
+        $reservationDate = trim($reservationDate);
         $startTimestamp = strtotime($reservationDate . ' ' . $startTime);
-        if ($startTimestamp === false || $startTimestamp < time()) {
-            setFlash('Nie można zarezerwować terminu w przeszłości.');
-            header('Location: /rezerwacja');
-            exit;
+        if ($startTimestamp === false || $startTimestamp <= time()) {
+            $this->redirectToBooking($serviceId, $employeeId, $reservationDate, 'Nie można zarezerwować terminu w przeszłości.');
         }
 
         $pdo = Database::get();
-
-        // Pobieranie ceny i trwania usługi (zeby zapisac cenę z momentu rezerwacji)
-        $stmtService = $pdo->prepare('SELECT price, duration FROM services WHERE id = ? AND active = 1 LIMIT 1');
-        $stmtService->execute([$serviceId]);
-        $service = $stmtService->fetch(PDO::FETCH_ASSOC);
-
-        if (!$service) {
-            setFlash('Wybrana usługa nie istnieje lub jest nieaktywna.');
+        $pendingStatus = $pdo->prepare("SELECT id FROM reservation_statuses WHERE code = 'pending'");
+        $pendingStatus->execute();
+        $pendingStatusId = $pendingStatus->fetchColumn();
+        if ($pendingStatusId === false) {
+            error_log('Reservation creation failed: pending status is missing.');
+            setFlash('Nie udało się złożyć rezerwacji. Spróbuj ponownie później.');
             header('Location: /rezerwacja');
             exit;
         }
 
-        // Czy pracownik faktycznie wykonuje wybraną usługę
-        $stmtCheck = $pdo->prepare('
-            SELECT 1
-            FROM employee_services es
-            JOIN employees e ON e.id = es.employee_id
-            JOIN users u ON u.id = e.user_id
-            WHERE es.employee_id = ? AND es.service_id = ?
-              AND e.active = 1 AND u.active = 1
-        ');
-        $stmtCheck->execute([$employeeId, $serviceId]);
-        if (!$stmtCheck->fetch()) {
-            setFlash('Wybrany pracownik nie wykonuje tej usługi lub jest nieaktywny.');
-            header('Location: /rezerwacja');
-            exit;
+        try {
+            $pdo->beginTransaction();
+            $employeeLock = $pdo->prepare('
+                SELECT e.id
+                FROM employees e
+                JOIN users u ON u.id = e.user_id
+                WHERE e.id = ? AND e.active = 1 AND u.active = 1
+                FOR UPDATE
+            ');
+            $employeeLock->execute([$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Wybrany pracownik nie istnieje lub jest nieaktywny.');
+            }
+
+            $serviceStmt = $pdo->prepare('SELECT price, duration FROM services WHERE id = ? AND active = 1 FOR UPDATE');
+            $serviceStmt->execute([$serviceId]);
+            $service = $serviceStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$service || (int)$service['duration'] <= 0) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Wybrana usługa nie istnieje lub jest nieaktywna.');
+            }
+
+            $assignment = $pdo->prepare('
+                SELECT 1 FROM employee_services
+                WHERE employee_id = ? AND service_id = ?
+                FOR UPDATE
+            ');
+            $assignment->execute([$employeeId, $serviceId]);
+            if (!$assignment->fetchColumn()) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Wybrany pracownik nie wykonuje tej usługi.');
+            }
+
+            $availableSlots = $this->availableSlots($pdo, $serviceId, $employeeId, $reservationDate);
+            if (!in_array($startTime, $availableSlots, true)) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Wybrany termin nie jest już dostępny. Wybierz godzinę z aktualnej listy.');
+            }
+            if ($startTimestamp <= time()) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Nie można zarezerwować terminu w przeszłości.');
+            }
+
+            $duration = (int)$service['duration'];
+            $endTime = date('H:i:s', $startTimestamp + ($duration * 60));
+            $insert = $pdo->prepare('
+                INSERT INTO reservations
+                    (user_id, employee_id, service_id, reservation_date, start_time, end_time,
+                     status_id, comment, price_at_booking, duration_at_booking, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ');
+            $insert->execute([
+                $userId,
+                $employeeId,
+                $serviceId,
+                $reservationDate,
+                $startTime,
+                $endTime,
+                (int)$pendingStatusId,
+                $comment !== '' ? $comment : null,
+                (float)$service['price'],
+                $duration,
+            ]);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Reservation creation failed: ' . $e->getMessage());
+            $this->redirectToBooking($serviceId, $employeeId, $reservationDate, 'Nie udało się zapisać rezerwacji. Sprawdź dostępność i spróbuj ponownie.');
         }
 
-        $priceAtBooking    = (float)$service['price'];
-        $durationAtBooking = (int)$service['duration'];
+        setFlash('Rezerwacja została pomyślnie złożona!', 'success');
+        header('Location: /moje-rezerwacje');
+        exit;
+    }
 
-        // Obliczanie godziny zakończenia wizyty na podstawie duration z bazy
-        $endTimestamp = $startTimestamp + ($durationAtBooking * 60);
-        $endTime      = date('H:i:s', $endTimestamp);
-
-        // Czy termin mieści się w godzinach pracy pracownika
-        $dayOfWeek = (int)date('w', $startTimestamp);
-        $stmtAvail = $pdo->prepare('
-            SELECT 1 FROM employee_availability
-            WHERE employee_id = ? AND day_of_week = ?
-              AND start_time <= ? AND end_time >= ?
-        ');
-        $stmtAvail->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
-        if (!$stmtAvail->fetch()) {
-            setFlash('Pracownik nie pracuje w wybranym terminie.');
-            header('Location: /rezerwacja');
-            exit;
+    private function rejectBooking(PDO $pdo, int $serviceId, int $employeeId, string $reservationDate, string $message): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
+        $this->redirectToBooking($serviceId, $employeeId, $reservationDate, $message);
+    }
 
-        // Sprawdzenie kolizji z inną aktywną rezerwacją (pomijamy anulowane, status_id <> 4)
-        $stmtConflict = $pdo->prepare('
-            SELECT COUNT(*) FROM reservations
-            WHERE employee_id = ?
-              AND reservation_date = ?
-              AND status_id <> 4
-              AND start_time < ?
-              AND end_time > ?
-        ');
-        $stmtConflict->execute([$employeeId, $reservationDate, $endTime, $startTime]);
-        if ($stmtConflict->fetchColumn() > 0) {
-            setFlash('Wybrany termin jest już zajęty.');
-            header('Location: /rezerwacja');
-            exit;
-        }
-
-        $stmtTimeOff = $pdo->prepare('
-            SELECT 1 FROM employee_time_off
-            WHERE employee_id = ? AND date_from <= ? AND date_to >= ?
-            LIMIT 1
-        ');
-        $stmtTimeOff->execute([$employeeId, $reservationDate, $reservationDate]);
-        if ($stmtTimeOff->fetchColumn()) {
-            setFlash('Pracownik jest niedostępny w tym dniu.');
-            header('Location: /rezerwacja?' . http_build_query([
-                'service_id' => $serviceId,
-                'employee_id' => $employeeId,
-                'reservation_date' => $reservationDate,
-            ]));
-            exit;
-        }
-
-        // Wstawianie rezerwacji do bazy
-        $stmt = $pdo->prepare('
-            INSERT INTO reservations 
-                (user_id, employee_id, service_id, reservation_date, start_time, end_time, status_id, comment, price_at_booking, duration_at_booking, created_at)
-            VALUES 
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-        ');
-
-        $success = $stmt->execute([
-            $userId,
-            $employeeId,
-            $serviceId,
-            $reservationDate,
-            $startTime,
-            $endTime,
-            1,
-            $comment !== '' ? $comment : null,
-            $priceAtBooking,
-            $durationAtBooking
-        ]);
-
-        if ($success) {
-            setFlash('Rezerwacja została pomyślnie złożona!', 'success');
-            header('Location: /moje-rezerwacje');
-        } else {
-            setFlash('Wystąpił błąd podczas zapisywania rezerwacji.');
-            header('Location: /rezerwacja');
-        }
+    private function redirectToBooking(int $serviceId, int $employeeId, string $reservationDate, string $message): void
+    {
+        setFlash($message);
+        header('Location: /rezerwacja?' . http_build_query([
+            'service_id' => $serviceId,
+            'employee_id' => $employeeId,
+            'reservation_date' => $reservationDate,
+        ]));
         exit;
     }
 
@@ -380,6 +458,9 @@ class ReservationController
             return [];
         }
         $duration = (int)$duration;
+        if ($duration <= 0) {
+            return [];
+        }
 
         $timeOffStmt = $pdo->prepare('
             SELECT 1 FROM employee_time_off
@@ -404,9 +485,10 @@ class ReservationController
         }
 
         $reservationsStmt = $pdo->prepare('
-            SELECT start_time, end_time
+            SELECT reservations.start_time, reservations.end_time
             FROM reservations
-            WHERE employee_id = ? AND reservation_date = ? AND status_id <> 4
+            JOIN reservation_statuses rs ON rs.id = reservations.status_id
+            WHERE reservations.employee_id = ? AND reservations.reservation_date = ? AND rs.code <> \'cancelled\'
         ');
         $reservationsStmt->execute([$employeeId, $date]);
         $reservations = $reservationsStmt->fetchAll(PDO::FETCH_ASSOC);

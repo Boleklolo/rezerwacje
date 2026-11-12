@@ -26,6 +26,9 @@
                 <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
                     <a href="/admin">Admin</a>
                 <?php endif; ?>
+                <?php if (($_SESSION['user']['role'] ?? '') === 'employee'): ?>
+                    <a href="/pracownik/rezerwacje">Panel pracownika</a>
+                <?php endif; ?>
                 <a href="/logout">Wyloguj (<?= htmlspecialchars($_SESSION['user']['name']) ?>)</a>
             <?php endif; ?>
         </nav>

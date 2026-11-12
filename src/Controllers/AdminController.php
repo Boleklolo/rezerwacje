@@ -757,29 +757,45 @@ class AdminController
         }
 
         $pdo = Database::get();
-        $employeeExists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
-        $employeeExists->execute([$employeeId]);
-        if (!$employeeExists->fetchColumn()) {
-            setFlash('Nie znaleziono pracownika.');
-            header('Location: /admin/pracownicy');
-            exit;
-        }
-        $conflict = $pdo->prepare('
-            SELECT 1 FROM employee_availability
-            WHERE employee_id = ? AND day_of_week = ?
-              AND start_time < ? AND end_time > ?
-            LIMIT 1
-        ');
-        $conflict->execute([$employeeId, $dayOfWeek, $endTime, $startTime]);
-        if ($conflict->fetchColumn()) {
-            setFlash('Ten zakres godzin pokrywa się z już zapisaną dostępnością.');
+        try {
+            $pdo->beginTransaction();
+            $employeeLock = $pdo->prepare('SELECT id FROM employees WHERE id = ? FOR UPDATE');
+            $employeeLock->execute([$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono pracownika.');
+                header('Location: /admin/pracownicy');
+                exit;
+            }
+
+            $conflict = $pdo->prepare('
+                SELECT 1 FROM employee_availability
+                WHERE employee_id = ? AND day_of_week = ?
+                  AND start_time < ? AND end_time > ?
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $conflict->execute([$employeeId, $dayOfWeek, $endTime, $startTime]);
+            if ($conflict->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Ten zakres godzin pokrywa się z już zapisaną dostępnością.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
+            }
+
+            $stmt = $pdo->prepare('INSERT INTO employee_availability (employee_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?)');
+            $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
+            $this->log('add_availability', 'employee_availability', (int)$pdo->lastInsertId());
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee availability creation failed: ' . $e->getMessage());
+            setFlash('Nie udało się dodać dostępności pracownika. Spróbuj ponownie.');
             header('Location: /admin/pracownicy?id=' . $employeeId);
             exit;
         }
-
-        $stmt = $pdo->prepare('INSERT INTO employee_availability (employee_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?)');
-        $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
-        $this->log('add_availability', 'employee_availability', (int)$pdo->lastInsertId());
 
         setFlash('Dostępność dodana.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
@@ -798,14 +814,64 @@ class AdminController
         }
 
         $pdo = Database::get();
-        $stmt = $pdo->prepare('DELETE FROM employee_availability WHERE id = ? AND employee_id = ?');
-        $stmt->execute([$id, $employeeId]);
-        if ($stmt->rowCount() === 0) {
-            setFlash('Nie znaleziono dostępności dla tego pracownika.');
+        try {
+            $pdo->beginTransaction();
+            $employeeLock = $pdo->prepare('SELECT id FROM employees WHERE id = ? FOR UPDATE');
+            $employeeLock->execute([$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono pracownika.');
+                header('Location: /admin/pracownicy');
+                exit;
+            }
+
+            $availability = $pdo->prepare('
+                SELECT day_of_week, start_time, end_time
+                FROM employee_availability
+                WHERE id = ? AND employee_id = ?
+                FOR UPDATE
+            ');
+            $availability->execute([$id, $employeeId]);
+            $hours = $availability->fetch(PDO::FETCH_ASSOC);
+            if (!$hours) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono dostępności dla tego pracownika.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
+            }
+
+            $conflict = $pdo->prepare('
+                SELECT 1
+                FROM reservations r
+                JOIN reservation_statuses rs ON rs.id = r.status_id
+                WHERE r.employee_id = ? AND r.reservation_date >= CURDATE()
+                  AND DAYOFWEEK(r.reservation_date) - 1 = ?
+                  AND r.start_time < ? AND r.end_time > ?
+                  AND rs.code <> \'cancelled\'
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $conflict->execute([$employeeId, (int)$hours['day_of_week'], $hours['end_time'], $hours['start_time']]);
+            if ($conflict->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie można usunąć dostępności, ponieważ obejmuje ona już zarezerwowaną wizytę.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
+            }
+
+            $stmt = $pdo->prepare('DELETE FROM employee_availability WHERE id = ? AND employee_id = ?');
+            $stmt->execute([$id, $employeeId]);
+            $this->log('delete_availability', 'employee_availability', $id);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee availability deletion failed: ' . $e->getMessage());
+            setFlash('Nie udało się usunąć dostępności pracownika. Spróbuj ponownie.');
             header('Location: /admin/pracownicy?id=' . $employeeId);
             exit;
         }
-        $this->log('delete_availability', 'employee_availability', $id);
 
         setFlash('Dostępność usunięta.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
@@ -933,16 +999,34 @@ class AdminController
         }
 
         $pdo = Database::get();
-        $employeeExists = $pdo->prepare('SELECT 1 FROM employees WHERE id = ?');
-        $employeeExists->execute([$employeeId]);
-        if (!$employeeExists->fetchColumn()) {
-            setFlash('Nie znaleziono pracownika.');
-            header('Location: /admin/urlopy');
-            exit;
-        }
-
         try {
             $pdo->beginTransaction();
+            $employeeLock = $pdo->prepare('SELECT id FROM employees WHERE id = ? FOR UPDATE');
+            $employeeLock->execute([$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono pracownika.');
+                header('Location: /admin/urlopy');
+                exit;
+            }
+
+            $existingReservation = $pdo->prepare('
+                SELECT 1
+                FROM reservations r
+                JOIN reservation_statuses rs ON rs.id = r.status_id
+                WHERE r.employee_id = ? AND r.reservation_date BETWEEN ? AND ?
+                  AND rs.code <> \'cancelled\'
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $existingReservation->execute([$employeeId, $dateFrom, $dateTo]);
+            if ($existingReservation->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie można dodać urlopu, ponieważ w tym terminie są już aktywne rezerwacje.');
+                header('Location: /admin/urlopy?employee_id=' . $employeeId);
+                exit;
+            }
+
             $stmt = $pdo->prepare('
                 INSERT INTO employee_time_off (employee_id, date_from, date_to, reason)
                 VALUES (?, ?, ?, ?)
@@ -1428,35 +1512,86 @@ class AdminController
         }
 
         $pdo = Database::get();
-        $statusExists = $pdo->prepare('SELECT 1 FROM reservation_statuses WHERE id = ?');
-        $statusExists->execute([$newStatusId]);
-        if (!$statusExists->fetchColumn()) {
+        $targetStatus = $pdo->prepare('SELECT code FROM reservation_statuses WHERE id = ?');
+        $targetStatus->execute([$newStatusId]);
+        $newStatusCode = $targetStatus->fetchColumn();
+        if ($newStatusCode === false) {
             setFlash('Wybrany status rezerwacji nie istnieje.');
             header('Location: /admin/rezerwacje');
             exit;
         }
 
         try {
+            $employeeQuery = $pdo->prepare('SELECT employee_id FROM reservations WHERE id = ?');
+            $employeeQuery->execute([$id]);
+            $employeeId = $employeeQuery->fetchColumn();
+            if ($employeeId === false) {
+                setFlash('Nie znaleziono rezerwacji.');
+                header('Location: /admin/rezerwacje');
+                exit;
+            }
+
             $pdo->beginTransaction();
-            $stmt = $pdo->prepare('SELECT status_id FROM reservations WHERE id = ? FOR UPDATE');
-            $stmt->execute([$id]);
-            $oldStatusId = $stmt->fetchColumn();
-            if ($oldStatusId === false) {
+            $employeeLock = $pdo->prepare('SELECT id FROM employees WHERE id = ? FOR UPDATE');
+            $employeeLock->execute([(int)$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono pracownika powiązanego z rezerwacją.');
+                header('Location: /admin/rezerwacje');
+                exit;
+            }
+
+            $stmt = $pdo->prepare('
+                SELECT r.status_id, old_status.code AS old_status_code,
+                       r.reservation_date, r.start_time, r.end_time
+                FROM reservations r
+                JOIN reservation_statuses old_status ON old_status.id = r.status_id
+                WHERE r.id = ? AND r.employee_id = ?
+                FOR UPDATE
+            ');
+            $stmt->execute([$id, (int)$employeeId]);
+            $reservation = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$reservation) {
                 $pdo->rollBack();
                 setFlash('Nie znaleziono rezerwacji.');
                 header('Location: /admin/rezerwacje');
                 exit;
             }
 
-            if ((int)$oldStatusId !== $newStatusId) {
+            if ($reservation['old_status_code'] === 'cancelled' && $newStatusCode !== 'cancelled') {
+                $conflict = $pdo->prepare('
+                    SELECT 1
+                    FROM reservations r
+                    JOIN reservation_statuses rs ON rs.id = r.status_id
+                    WHERE r.employee_id = ? AND r.reservation_date = ? AND r.id <> ?
+                      AND rs.code <> \'cancelled\'
+                      AND r.start_time < ? AND r.end_time > ?
+                    LIMIT 1
+                    FOR UPDATE
+                ');
+                $conflict->execute([
+                    (int)$employeeId,
+                    $reservation['reservation_date'],
+                    $id,
+                    $reservation['end_time'],
+                    $reservation['start_time'],
+                ]);
+                if ($conflict->fetchColumn()) {
+                    $pdo->rollBack();
+                    setFlash('Nie można przywrócić rezerwacji, ponieważ termin koliduje z inną aktywną wizytą.');
+                    header('Location: /admin/rezerwacje');
+                    exit;
+                }
+            }
+
+            if ((int)$reservation['status_id'] !== $newStatusId) {
                 $upd = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ?');
                 $upd->execute([$newStatusId, $id]);
 
                 $adminId = (int)$_SESSION['user']['id'];
                 $hist = $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES (?, ?, ?, ?)');
-                $hist->execute([$id, $oldStatusId, $newStatusId, $adminId]);
+                $hist->execute([$id, (int)$reservation['status_id'], $newStatusId, $adminId]);
                 $this->log('change_reservation_status', 'reservations', $id);
-
                 $pdo->commit();
                 setFlash('Status rezerwacji zaktualizowany.', 'success');
             } else {

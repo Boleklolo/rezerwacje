@@ -232,7 +232,7 @@ class AuthController
         //!Te routy trzeba zmienic jezeli kiedys endpointy beda inne
         match ($role) {
             'admin'    => header('Location: /admin'),
-            'employee' => header('Location: /moje-rezerwacje'),
+            'employee' => header('Location: /pracownik/rezerwacje'),
             default    => header('Location: /moje-rezerwacje'),
         };
         exit;

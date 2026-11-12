@@ -56,6 +56,7 @@ if (isset($_SESSION['user'])) {
 use App\Core\Router;
 use App\Controllers\AuthController;
 use App\Controllers\ReservationController;
+use App\Controllers\EmployeeController;
 use App\Controllers\AdminController;
 
 $router = new Router();
@@ -73,9 +74,13 @@ $router->post('/password-reset/confirm', [App\Controllers\PasswordResetControlle
 
 // Odkomentowac to co jest ponizej porque aktualnie bez tych klas strona sie wysypuje a pukla moze odkomentowac jak napisze :DDDDDDDDDDDDDDDDD
 
+$router->get('/rezerwacja/pracownicy', [ReservationController::class, 'employees']);
 $router->get('/rezerwacja', [ReservationController::class, 'form']);
 $router->post('/rezerwacja', [ReservationController::class, 'store']);
 $router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
+$router->post('/moje-rezerwacje/anuluj', [ReservationController::class, 'cancel']);
+$router->get('/pracownik/rezerwacje', [EmployeeController::class, 'reservations']);
+$router->post('/pracownik/rezerwacje/status', [EmployeeController::class, 'reservationStatus']);
 $router->get('/profil', [ProfileController::class, 'show']);
 $router->post('/profil', [ProfileController::class, 'update']);
 $router->get('/profil/haslo', [ProfileController::class, 'show']);

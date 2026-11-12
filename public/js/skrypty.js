@@ -79,3 +79,81 @@ document.addEventListener('DOMContentLoaded', function () {
 
     calendar.render();
 });
+
+document.addEventListener('DOMContentLoaded', function () {
+    const serviceSelect = document.getElementById('reservation-service');
+    const employeeSelect = document.getElementById('reservation-employee');
+    const dateInput = document.querySelector('input[name="reservation_date"]');
+    const slots = document.getElementById('reservation-slots');
+    if (!serviceSelect || !employeeSelect || !slots) {
+        return;
+    }
+
+    let employeeRequest;
+
+    function clearAvailableSlots() {
+        slots.replaceChildren();
+    }
+
+    function resetEmployees(message, disabled) {
+        employeeSelect.replaceChildren(new Option(message, ''));
+        employeeSelect.value = '';
+        employeeSelect.disabled = disabled;
+    }
+
+    serviceSelect.addEventListener('change', function () {
+        clearAvailableSlots();
+        if (employeeRequest) {
+            employeeRequest.abort();
+        }
+        const serviceId = serviceSelect.value;
+        if (!serviceId) {
+            resetEmployees('Najpierw wybierz usługę', true);
+            return;
+        }
+
+        employeeSelect.disabled = true;
+        resetEmployees('Pobieranie pracowników…', true);
+        const url = new URL(serviceSelect.dataset.employeesUrl, window.location.origin);
+        url.searchParams.set('service_id', serviceId);
+        employeeRequest = new AbortController();
+
+        fetch(url, { signal: employeeRequest.signal })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('Nie udało się pobrać listy pracowników.');
+                }
+                return response.json();
+            })
+            .then(function (employees) {
+                if (serviceSelect.value !== serviceId) {
+                    return;
+                }
+                const options = [new Option('-- Wybierz pracownika --', '')];
+                employees.forEach(function (employee) {
+                    options.push(new Option(employee.name + ' ' + employee.surname, employee.id));
+                });
+                employeeSelect.replaceChildren(...options);
+                employeeSelect.disabled = employees.length === 0;
+                if (employees.length === 0) {
+                    resetEmployees('Brak pracowników dla tej usługi', true);
+                }
+            })
+            .catch(function (error) {
+                if (error.name === 'AbortError') {
+                    return;
+                }
+                resetEmployees('Nie udało się pobrać pracowników', true);
+                console.error(error);
+            });
+    });
+
+    employeeSelect.addEventListener('change', clearAvailableSlots);
+    if (dateInput) {
+        dateInput.addEventListener('change', clearAvailableSlots);
+    }
+
+    if (!serviceSelect.value) {
+        resetEmployees('Najpierw wybierz usługę', true);
+    }
+});
