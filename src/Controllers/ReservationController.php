@@ -130,8 +130,8 @@ class ReservationController
                 exit;
             }
 
-            $update = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ?');
-            $update->execute([(int)$cancelledStatusId, $id]);
+            $update = $pdo->prepare('UPDATE reservations SET status_id = ? WHERE id = ? AND user_id = ?');
+            $update->execute([(int)$cancelledStatusId, $id, (int)$_SESSION['user']['id']]);
             $history = $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status_id, new_status_id, changed_by) VALUES (?, ?, ?, ?)');
             $history->execute([$id, (int)$reservation['status_id'], (int)$cancelledStatusId, (int)$_SESSION['user']['id']]);
             $pdo->commit();
@@ -234,36 +234,7 @@ class ReservationController
 
         $slotsHtml = '';
         if ($checkedAvailability) {
-            if ($serviceId === false || $serviceId <= 0 ||
-                $employeeId === false || $employeeId <= 0 ||
-                !$this->validDate($reservationDate)) {
-                $slotsHtml = '<p>Wybierz prawidłową usługę, pracownika i datę.</p>';
-            } else {
-                $slots = $this->availableSlots($pdo, $serviceId, $employeeId, $reservationDate);
-                if ($slots === []) {
-                    $slotsHtml = '<p>Brak dostępnych terminów w wybranym dniu. Pracownik może nie pracować, być na urlopie lub mieć już zajęte terminy.</p>';
-                } else {
-                    $slotOptions = '';
-                    foreach ($slots as $slot) {
-                        $slotOptions .= '<option value="' . htmlspecialchars($slot) . '">' . htmlspecialchars(substr($slot, 0, 5)) . '</option>';
-                    }
-                    $slotsHtml = '
-                        <form method="post" action="/rezerwacja">
-                            ' . csrfField() . '
-                            <input type="hidden" name="service_id" value="' . $serviceId . '">
-                            <input type="hidden" name="employee_id" value="' . $employeeId . '">
-                            <input type="hidden" name="reservation_date" value="' . htmlspecialchars($reservationDate) . '">
-                            <label>Dostępna godzina rozpoczęcia<br>
-                                <select name="start_time" required>' . $slotOptions . '</select>
-                            </label><br><br>
-                            <label>Komentarz (opcjonalnie)<br>
-                                <input type="text" name="comment" maxlength="255">
-                            </label><br><br>
-                            <button type="submit">Zarezerwuj</button>
-                        </form>
-                    ';
-                }
-            }
+            $slotsHtml = $this->slotsHtml($pdo, $serviceId, $employeeId, $reservationDate);
         }
 
         $content = '
@@ -290,7 +261,7 @@ class ReservationController
                     <input type="date" name="reservation_date" min="' . date('Y-m-d') . '" value="' . htmlspecialchars($reservationDate) . '" required>
                 </label><br><br>
 
-                <button type="submit">Pokaż dostępne godziny</button>
+                <button type="submit" id="reservation-show">Pokaż dostępne godziny</button>
             </form>
             <div id="reservation-slots">' . $slotsHtml . '</div>
             <p><a href="/moje-rezerwacje">Powrót do listy</a></p>
@@ -385,6 +356,11 @@ class ReservationController
 
             $duration = (int)$service['duration'];
             $endTime = date('H:i:s', $startTimestamp + ($duration * 60));
+
+            // Ostatnia kontrola kolizji tuz przed zapisem, blokujaca wiec widzi najnowsze dane
+            if ($this->hasConflict($pdo, $employeeId, $reservationDate, $startTime, $endTime)) {
+                $this->rejectBooking($pdo, $serviceId, $employeeId, $reservationDate, 'Ten termin został właśnie zajęty. Wybierz inną godzinę.');
+            }
             $insert = $pdo->prepare('
                 INSERT INTO reservations
                     (user_id, employee_id, service_id, reservation_date, start_time, end_time,
@@ -417,8 +393,77 @@ class ReservationController
         exit;
     }
 
-    private function rejectBooking(PDO $pdo, int $serviceId, int $employeeId, string $reservationDate, string $message): void
+    // Endpoint dla JS, zwraca gotowy fragment HTML z terminami
+    public function slots(): void
     {
+        requireRole('client');
+        $serviceId = filter_var($_GET['service_id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_GET['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $reservationDate = $_GET['reservation_date'] ?? '';
+        $reservationDate = is_string($reservationDate) ? trim($reservationDate) : '';
+
+        header('Content-Type: text/html; charset=UTF-8');
+        echo $this->slotsHtml(Database::get(), $serviceId, $employeeId, $reservationDate);
+    }
+
+    // Fragment z wolnymi terminami, uzywany przez form() i przez JS
+    private function slotsHtml(PDO $pdo, int|false $serviceId, int|false $employeeId, string $reservationDate): string
+    {
+        if ($serviceId === false || $serviceId <= 0 ||
+            $employeeId === false || $employeeId <= 0 ||
+            !$this->validDate($reservationDate)) {
+            return '<p>Wybierz prawidłową usługę, pracownika i datę.</p>';
+        }
+
+        $slots = $this->availableSlots($pdo, $serviceId, $employeeId, $reservationDate);
+        if ($slots === []) {
+            return '<p>Brak dostępnych terminów w wybranym dniu. Pracownik może nie pracować, być na urlopie lub mieć już zajęte terminy.</p>';
+        }
+
+        $durationStmt = $pdo->prepare('SELECT duration FROM services WHERE id = ?');
+        $durationStmt->execute([$serviceId]);
+        $duration = (int)$durationStmt->fetchColumn();
+        $date = \DateTime::createFromFormat('!Y-m-d', $reservationDate);
+
+        $slotOptions = '';
+        foreach ($slots as $slot) {
+            $endLabel = date('H:i', strtotime($reservationDate . ' ' . $slot) + ($duration * 60));
+            $slotOptions .= '<label class="slot"><input type="radio" name="start_time" value="' . htmlspecialchars($slot) . '" required>'
+                . '<span>' . htmlspecialchars(substr($slot, 0, 5)) . '<small>do ' . $endLabel . '</small></span></label>';
+        }
+
+        return '
+            <form method="post" action="/rezerwacja">
+                ' . csrfField() . '
+                <input type="hidden" name="service_id" value="' . $serviceId . '">
+                <input type="hidden" name="employee_id" value="' . $employeeId . '">
+                <input type="hidden" name="reservation_date" value="' . htmlspecialchars($reservationDate) . '">
+                <p>Wolne terminy ' . $date->format('d.m.Y') . ' (czas usługi: ' . $duration . ' min)</p>
+                <div class="slot-grid">' . $slotOptions . '</div>
+                <label>Komentarz (opcjonalnie)<br>
+                    <input type="text" name="comment" maxlength="255">
+                </label>
+                <button type="submit">Zarezerwuj</button>
+            </form>
+        ';
+    }
+
+    // Czy jakakolwiek aktywna rezerwacja pracownika nachodzi na [start, end), takze czesciowo
+    private function hasConflict(PDO $pdo, int $employeeId, string $date, string $startTime, string $endTime): bool
+    {
+        $stmt = $pdo->prepare("
+            SELECT 1 FROM reservations
+            WHERE employee_id = ? AND reservation_date = ?
+              AND status_id <> (SELECT id FROM reservation_statuses WHERE code = 'cancelled')
+              AND start_time < ? AND end_time > ?
+            LIMIT 1
+            FOR UPDATE
+        ");
+        $stmt->execute([$employeeId, $date, $endTime, $startTime]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    private function rejectBooking(PDO $pdo, int $serviceId, int $employeeId, string $reservationDate, string $message): void    {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }

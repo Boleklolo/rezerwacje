@@ -148,11 +148,59 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     });
 
-    employeeSelect.addEventListener('change', clearAvailableSlots);
-    if (dateInput) {
-        dateInput.addEventListener('change', clearAvailableSlots);
+    const showButton = document.getElementById('reservation-show');
+    if (showButton) {
+        showButton.style.display = 'none'; // z JS terminy ladują sie same
     }
 
+    let slotsRequest;
+
+    // HTML przychodzi z naszego serwera i jest tam escapowany, wiec innerHTML jest ok
+    function loadSlots() {
+        clearAvailableSlots();
+        if (slotsRequest) {
+            slotsRequest.abort();
+        }
+        if (!serviceSelect.value || !employeeSelect.value || !dateInput || !dateInput.value) {
+            return;
+        }
+
+        const url = new URL('/rezerwacja/terminy', window.location.origin);
+        url.searchParams.set('service_id', serviceSelect.value);
+        url.searchParams.set('employee_id', employeeSelect.value);
+        url.searchParams.set('reservation_date', dateInput.value);
+        slots.textContent = 'Szukanie wolnych terminów…';
+        slotsRequest = new AbortController();
+
+        fetch(url, { signal: slotsRequest.signal })
+            .then(function (response) {
+                if (response.redirected) {
+                    window.location.href = response.url; // sesja wygasla
+                    return null;
+                }
+                if (!response.ok) {
+                    throw new Error('Nie udało się pobrać terminów.');
+                }
+                return response.text();
+            })
+            .then(function (html) {
+                if (html !== null) {
+                    slots.innerHTML = html;
+                }
+            })
+            .catch(function (error) {
+                if (error.name === 'AbortError') {
+                    return;
+                }
+                slots.textContent = 'Nie udało się pobrać terminów. Spróbuj ponownie.';
+                console.error(error);
+            });
+    }
+
+    employeeSelect.addEventListener('change', loadSlots);
+    if (dateInput) {
+        dateInput.addEventListener('change', loadSlots);
+    }
     if (!serviceSelect.value) {
         resetEmployees('Najpierw wybierz usługę', true);
     }

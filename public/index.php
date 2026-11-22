@@ -75,6 +75,7 @@ $router->post('/password-reset/confirm', [App\Controllers\PasswordResetControlle
 // Odkomentowac to co jest ponizej porque aktualnie bez tych klas strona sie wysypuje a pukla moze odkomentowac jak napisze :DDDDDDDDDDDDDDDDD
 
 $router->get('/rezerwacja/pracownicy', [ReservationController::class, 'employees']);
+$router->get('/rezerwacja/terminy', [ReservationController::class, 'slots']);
 $router->get('/rezerwacja', [ReservationController::class, 'form']);
 $router->post('/rezerwacja', [ReservationController::class, 'store']);
 $router->get('/moje-rezerwacje', [ReservationController::class, 'myReservations']);
