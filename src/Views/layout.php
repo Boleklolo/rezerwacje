@@ -9,9 +9,7 @@
     <title><?= htmlspecialchars($title ?? 'Rezerwacje') ?></title>
     <link rel="stylesheet" href="/css/style.css">
     <script src="/js/skrypty.js" defer></script>
-    <!-- Czy MAK doda boostrapa? Oto jest pytanie -->
-    <!-- Dzieki ze zostawiles miejsce ale nie -->
-     <!-- ok -->
+
 </head>
 <body>
     <header>
@@ -21,14 +19,16 @@
                 <a href="/login">Logowanie</a>
                 <a href="/register">Rejestracja</a>
             <?php else: ?>
-                <a href="/moje-rezerwacje">Moje rezerwacje</a>
+                <?php if (($_SESSION['user']['role'] ?? '') === 'client'): ?>
+                    <a href="/moje-rezerwacje">Moje rezerwacje</a>
+                <?php elseif (($_SESSION['user']['role'] ?? '') === 'employee'): ?>
+                    <a href="/pracownik/rezerwacje">Panel pracownika</a>
+                <?php endif; ?>
                 <a href="/profil">Moje konto</a>
                 <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
                     <a href="/admin">Admin</a>
                 <?php endif; ?>
-                <?php if (($_SESSION['user']['role'] ?? '') === 'employee'): ?>
-                    <a href="/pracownik/rezerwacje">Panel pracownika</a>
-                <?php endif; ?>
+
                 <a href="/logout">Wyloguj (<?= htmlspecialchars($_SESSION['user']['name']) ?>)</a>
             <?php endif; ?>
         </nav>
@@ -39,7 +39,7 @@
     </main>
 
     <footer>
-        <p>&copy; 2026 予約システム (system rezerwacji po japonsku)</p>
+        <p>&copy; <?= date('Y') ?> System rezerwacji usług</p>
     </footer>
 </body>
 </html>

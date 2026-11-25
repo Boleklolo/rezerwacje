@@ -92,8 +92,15 @@ class AuthController
     {
         validateCsrf();
 
-        $email    = trim($_POST['email'] ?? '');
-        $password = $_POST['password'] ?? '';
+        $emailInput = $_POST['email'] ?? null;
+        $password = $_POST['password'] ?? null;
+        if (!is_string($emailInput) || !is_string($password)) {
+            setFlash('Podaj prawidłowy e-mail i hasło.');
+            header('Location: /login');
+            exit;
+        }
+
+        $email = trim($emailInput);
 
         if ($email === '' || $password === '') {
             setFlash('Podaj e-mail i hasło.');
@@ -162,12 +169,28 @@ class AuthController
     {
         validateCsrf();
 
-        $name             = trim($_POST['name'] ?? '');
-        $surname          = trim($_POST['surname'] ?? '');
-        $email            = trim($_POST['email'] ?? '');
-        $phone            = trim($_POST['phone'] ?? '');
-        $password         = $_POST['password'] ?? '';
-        $passwordConfirm  = $_POST['password_confirm'] ?? '';
+        $fields = [
+            'name' => $_POST['name'] ?? null,
+            'surname' => $_POST['surname'] ?? null,
+            'email' => $_POST['email'] ?? null,
+            'phone' => $_POST['phone'] ?? null,
+            'password' => $_POST['password'] ?? null,
+            'password_confirm' => $_POST['password_confirm'] ?? null,
+        ];
+        foreach ($fields as $value) {
+            if (!is_string($value)) {
+                setFlash('Wypełnij formularz poprawnymi danymi.');
+                header('Location: /register');
+                exit;
+            }
+        }
+
+        $name = trim($fields['name']);
+        $surname = trim($fields['surname']);
+        $email = trim($fields['email']);
+        $phone = trim($fields['phone']);
+        $password = $fields['password'];
+        $passwordConfirm = $fields['password_confirm'];
 
         // Walidacja po stronie serwera (TAK W PDFIE !!!!!! TUTAJ!!!!)
         $errors = validateUserFields($name, $surname, $phone, $email);

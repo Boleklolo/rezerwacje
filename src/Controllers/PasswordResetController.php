@@ -26,8 +26,14 @@ class PasswordResetController
     {
         validateCsrf();
 
-        $email = trim($_POST['email'] ?? '');
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $emailInput = $_POST['email'] ?? null;
+        if (!is_string($emailInput)) {
+            setFlash('Podaj poprawny e-mail.', 'error');
+            header('Location: /password-reset');
+            exit;
+        }
+
+        $email = trim($emailInput);        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             setFlash('Podaj poprawny e-mail', 'error');
             header('Location: /password-reset');
             exit;
@@ -57,14 +63,14 @@ class PasswordResetController
             error_log(date('[Y-m-d H:i:s] ') . "Password reset link for {$email}: {$link}" . PHP_EOL, 3, $logDir . '/reset.log');
         }
 
-        setFlash('Jeżeli konto istnieje, wysłaliśmy link resetujący na podany adres e-mail.', 'success');
+        setFlash('Jeżeli konto istnieje, link do zmiany hasła został wygenerowany.', 'success');
         header('Location: /login');
         exit;
     }
 
     public function showResetForm(): void
     {
-        $token = $_GET['token'] ?? '';
+        $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
 
         $content = '
             <div class="auth-wrapper"><div>
@@ -86,11 +92,11 @@ class PasswordResetController
     {
         validateCsrf();
 
-        $token = $_POST['token'] ?? '';
-        $password = $_POST['password'] ?? '';
-        $passwordConfirm = $_POST['password_confirm'] ?? '';
+        $token = $_POST['token'] ?? null;
+        $password = $_POST['password'] ?? null;
+        $passwordConfirm = $_POST['password_confirm'] ?? null;
 
-        if ($token === '') {
+        if (!is_string($token) || !is_string($password) || !is_string($passwordConfirm) || $token === '') {
             setFlash('Brak tokenu resetującego.', 'error');
             header('Location: /password-reset');
             exit;
@@ -109,23 +115,34 @@ class PasswordResetController
         }
 
         $pdo = Database::get();
-        $stmt = $pdo->prepare('SELECT user_id, expires_at FROM password_resets WHERE token = ? LIMIT 1');
-        $stmt->execute([hash('sha256', $token)]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('SELECT user_id, expires_at FROM password_resets WHERE token = ? LIMIT 1 FOR UPDATE');
+            $stmt->execute([hash('sha256', $token)]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if (!$row || strtotime($row['expires_at']) < time()) {
-            setFlash('Token jest nieprawidłowy lub wygasł.', 'error');
+            if (!$row || strtotime($row['expires_at']) <= time()) {
+                $pdo->rollBack();
+                setFlash('Token jest nieprawidłowy lub wygasł.', 'error');
+                header('Location: /password-reset');
+                exit;
+            }
+
+            $newHash = password_hash($password, PASSWORD_ARGON2ID);
+            $stmtUp = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
+            $stmtUp->execute([$newHash, (int)$row['user_id']]);
+            $stmtDel = $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?');
+            $stmtDel->execute([(int)$row['user_id']]);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Password reset confirmation failed: ' . $e->getMessage());
+            setFlash('Nie udało się zmienić hasła. Spróbuj ponownie.', 'error');
             header('Location: /password-reset');
             exit;
         }
-
-        $newHash = password_hash($password, PASSWORD_ARGON2ID);
-        $pdo->beginTransaction();
-        $stmtUp = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
-        $stmtUp->execute([$newHash, (int)$row['user_id']]);
-        $stmtDel = $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?');
-        $stmtDel->execute([(int)$row['user_id']]);
-        $pdo->commit();
 
         setFlash('Hasło zostało zaktualizowane. Możesz się zalogować.', 'success');
         header('Location: /login');

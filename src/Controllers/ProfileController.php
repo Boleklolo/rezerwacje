@@ -74,10 +74,19 @@ class ProfileController
     {
         validateCsrf();
 
-        $userId  = (int)$_SESSION['user']['id'];
-        $name    = trim($_POST['name'] ?? '');
-        $surname = trim($_POST['surname'] ?? '');
-        $phone   = trim($_POST['phone'] ?? '');
+        $nameInput = $_POST['name'] ?? null;
+        $surnameInput = $_POST['surname'] ?? null;
+        $phoneInput = $_POST['phone'] ?? null;
+        if (!is_string($nameInput) || !is_string($surnameInput) || !is_string($phoneInput)) {
+            setFlash('Wypełnij formularz poprawnymi danymi.');
+            header('Location: /profil');
+            exit;
+        }
+
+        $userId = (int)$_SESSION['user']['id'];
+        $name = trim($nameInput);
+        $surname = trim($surnameInput);
+        $phone = trim($phoneInput);
         $errors = validateUserFields($name, $surname, $phone);
 
         if ($errors) {
@@ -104,11 +113,12 @@ class ProfileController
         validateCsrf();
 
         $userId              = (int)$_SESSION['user']['id'];
-        $currentPassword     = $_POST['current_password'] ?? '';
-        $newPassword         = $_POST['new_password'] ?? '';
-        $newPasswordConfirm  = $_POST['new_password_confirm'] ?? '';
+        $currentPassword = $_POST['current_password'] ?? null;
+        $newPassword = $_POST['new_password'] ?? null;
+        $newPasswordConfirm = $_POST['new_password_confirm'] ?? null;
 
-        if ($currentPassword === '' || $newPassword === '' || $newPasswordConfirm === '') {
+        if (!is_string($currentPassword) || !is_string($newPassword) || !is_string($newPasswordConfirm) ||
+            $currentPassword === '' || $newPassword === '' || $newPasswordConfirm === '') {
             setFlash('Wypełnij wszystkie pola.');
             header('Location: /profil');
             exit;
