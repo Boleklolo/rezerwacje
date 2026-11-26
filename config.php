@@ -8,8 +8,17 @@ return [
         'user' => 'root',
         'pass' => 'ZAQ!2wsx',
     ],
+    'mail' => [
+        'host' => $_ENV['MAIL_HOST'] ?? '',
+        'port' => (int)($_ENV['MAIL_PORT'] ?? 587),
+        'user' => $_ENV['MAIL_USER'] ?? '',
+        'pass' => $_ENV['MAIL_PASS'] ?? '',
+        'secure' => $_ENV['MAIL_SECURE'] ?? 'tls', // tls / ssl / puste
+        'from' => $_ENV['MAIL_FROM'] ?? 'no-reply@pcserwis.pl',
+        'from_name' => $_ENV['MAIL_FROM_NAME'] ?? 'PC Serwis',
+    ],
+    'app_url' => rtrim($_ENV['APP_URL'] ?? 'http://localhost:8000', '/'),
 ];
-
 
 
 /*

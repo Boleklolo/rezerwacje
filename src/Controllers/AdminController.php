@@ -565,21 +565,11 @@ class AdminController
         $availStmt->execute([$employeeId]);
         $availRows = $availStmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $availHtml = '';
-        foreach ($availRows as $a) {
-            $availHtml .= '<tr>
-                <td>' . self::DAYS[(int)$a['day_of_week']] . '</td>
-                <td>' . substr($a['start_time'], 0, 5) . ' - ' . substr($a['end_time'], 0, 5) . '</td>
-                <td>
-                    <form method="post" action="/admin/pracownicy/dostepnosc/usun" class="admin-inline-form">
-                        ' . csrfField() . '
-                        <input type="hidden" name="id" value="' . (int)$a['id'] . '">
-                        <input type="hidden" name="employee_id" value="' . $employeeId . '">
-                        <button type="submit" class="error">Usuń</button>
-                    </form>
-                </td>
-            </tr>';
-        }
+        $availHtml = $this->hoursRows($availRows, '/admin/pracownicy/dostepnosc/usun', $employeeId);
+
+        $breakStmt = $pdo->prepare('SELECT * FROM employee_breaks WHERE employee_id = ? ORDER BY day_of_week, start_time');
+        $breakStmt->execute([$employeeId]);
+        $breaksHtml = $this->hoursRows($breakStmt->fetchAll(PDO::FETCH_ASSOC), '/admin/pracownicy/przerwy/usun', $employeeId);
 
         $dayOptions = '';
         foreach (self::DAYS as $num => $label) {
@@ -627,6 +617,22 @@ class AdminController
                     <label>Godzina od<br><input type="time" name="start_time" required></label>
                     <label>Godzina do<br><input type="time" name="end_time" required></label>
                     <button type="submit">Dodaj dostępność</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Przerwy</h2>
+                <table>
+                    <tr><th>Dzień</th><th>Godziny</th><th>Akcje</th></tr>
+                    ' . ($breaksHtml !== '' ? $breaksHtml : '<tr><td colspan="3">Brak przerw.</td></tr>') . '
+                </table>
+                <form method="post" action="/admin/pracownicy/przerwy/dodaj" class="mt-2">
+                    ' . csrfField() . '
+                    <input type="hidden" name="employee_id" value="' . $employeeId . '">
+                    <label>Dzień tygodnia<br><select name="day_of_week">' . $dayOptions . '</select></label>
+                    <label>Godzina od<br><input type="time" name="start_time" required></label>
+                    <label>Godzina do<br><input type="time" name="end_time" required></label>
+                    <button type="submit">Dodaj przerwę</button>
                 </form>
             </div>
 
@@ -876,6 +882,121 @@ class AdminController
         setFlash('Dostępność usunięta.', 'success');
         header('Location: /admin/pracownicy?id=' . $employeeId);
         exit;
+    }
+
+    public function breakStore(): void
+    {
+        validateCsrf();
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        $dayOfWeek = filter_var($_POST['day_of_week'] ?? null, FILTER_VALIDATE_INT);
+        $startTime = $_POST['start_time'] ?? '';
+        $endTime = $_POST['end_time'] ?? '';
+
+        if ($employeeId === false || $employeeId <= 0 || $dayOfWeek === false ||
+            $dayOfWeek < 0 || $dayOfWeek > 6 || !$this->validTime($startTime) ||
+            !$this->validTime($endTime) || $startTime >= $endTime) {
+            setFlash('Nieprawidłowy zakres godzin.');
+            header('Location: /admin/pracownicy' . ($employeeId > 0 ? '?id=' . $employeeId : ''));
+            exit;
+        }
+
+        $pdo = Database::get();
+        try {
+            $pdo->beginTransaction();
+            $employeeLock = $pdo->prepare('SELECT id FROM employees WHERE id = ? FOR UPDATE');
+            $employeeLock->execute([$employeeId]);
+            if (!$employeeLock->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie znaleziono pracownika.');
+                header('Location: /admin/pracownicy');
+                exit;
+            }
+
+            $conflict = $pdo->prepare('
+                SELECT 1
+                FROM reservations r
+                JOIN reservation_statuses rs ON rs.id = r.status_id
+                WHERE r.employee_id = ? AND r.reservation_date >= CURDATE()
+                  AND DAYOFWEEK(r.reservation_date) - 1 = ?
+                  AND r.start_time < ? AND r.end_time > ?
+                  AND rs.code <> \'cancelled\'
+                LIMIT 1
+                FOR UPDATE
+            ');
+            $conflict->execute([$employeeId, $dayOfWeek, $endTime, $startTime]);
+            if ($conflict->fetchColumn()) {
+                $pdo->rollBack();
+                setFlash('Nie można dodać przerwy, ponieważ obejmuje ona już zarezerwowaną wizytę.');
+                header('Location: /admin/pracownicy?id=' . $employeeId);
+                exit;
+            }
+
+            $stmt = $pdo->prepare('INSERT INTO employee_breaks (employee_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?)');
+            $stmt->execute([$employeeId, $dayOfWeek, $startTime, $endTime]);
+            $this->log('add_break', 'employee_breaks', (int)$pdo->lastInsertId());
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin employee break creation failed: ' . $e->getMessage());
+            setFlash('Nie udało się dodać przerwy. Spróbuj ponownie.');
+            header('Location: /admin/pracownicy?id=' . $employeeId);
+            exit;
+        }
+
+        setFlash('Przerwa dodana.', 'success');
+        header('Location: /admin/pracownicy?id=' . $employeeId);
+        exit;
+    }
+
+    public function breakDelete(): void
+    {
+        validateCsrf();
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $employeeId = filter_var($_POST['employee_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id === false || $id <= 0 || $employeeId === false || $employeeId <= 0) {
+            setFlash('Nieprawidłowa przerwa pracownika.');
+            header('Location: /admin/pracownicy');
+            exit;
+        }
+
+        $stmt = Database::get()->prepare('DELETE FROM employee_breaks WHERE id = ? AND employee_id = ?');
+        $stmt->execute([$id, $employeeId]);
+        if ($stmt->rowCount() === 0) {
+            setFlash('Nie znaleziono przerwy dla tego pracownika.');
+        } else {
+            $this->log('delete_break', 'employee_breaks', $id);
+            setFlash('Przerwa usunięta.', 'success');
+        }
+        header('Location: /admin/pracownicy?id=' . $employeeId);
+        exit;
+    }
+
+    // Wiersze tabeli godzin (dostepnosc i przerwy wygladaja tak samo)
+    private function hoursRows(array $rows, string $deleteAction, int $employeeId): string
+    {
+        $html = '';
+        foreach ($rows as $row) {
+            $html .= '<tr>
+                <td>' . self::DAYS[(int)$row['day_of_week']] . '</td>
+                <td>' . substr($row['start_time'], 0, 5) . ' - ' . substr($row['end_time'], 0, 5) . '</td>
+                <td>
+                    <form method="post" action="' . $deleteAction . '" class="admin-inline-form">
+                        ' . csrfField() . '
+                        <input type="hidden" name="id" value="' . (int)$row['id'] . '">
+                        <input type="hidden" name="employee_id" value="' . $employeeId . '">
+                        <button type="submit" class="error">Usuń</button>
+                    </form>
+                </td>
+            </tr>';
+        }
+        return $html;
+    }
+
+    private function validTime(mixed $time): bool
+    {
+        return is_string($time) && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $time) === 1;
     }
 
     public function timeOff(): void
@@ -1938,6 +2059,8 @@ class AdminController
             'update_employee_services' => 'Zmieniono usługi pracownika',
             'add_availability' => 'Dodano dostępność pracownika',
             'delete_availability' => 'Usunięto dostępność pracownika',
+            'add_break' => 'Dodano przerwę pracownika',
+            'delete_break' => 'Usunięto przerwę pracownika',
             'add_time_off' => 'Dodano urlop lub dzień wolny',
             'delete_time_off' => 'Usunięto urlop lub dzień wolny',
             'change_reservation_status' => 'Zmieniono status rezerwacji',
@@ -1955,6 +2078,7 @@ class AdminController
             'employees' => 'Pracownicy',
             'employee_services' => 'Usługi przypisane pracownikom',
             'employee_availability' => 'Dostępność pracowników',
+            'employee_breaks' => 'Przerwy pracowników',
             'employee_time_off' => 'Urlopy i dni wolne',
             'reservations' => 'Rezerwacje',
             'users' => 'Użytkownicy',

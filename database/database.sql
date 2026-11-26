@@ -6,6 +6,7 @@ DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS reservation_status_history;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS reservation_statuses;
+DROP TABLE IF EXISTS employee_breaks;
 DROP TABLE IF EXISTS employee_time_off;
 DROP TABLE IF EXISTS employee_availability;
 DROP TABLE IF EXISTS employee_services;
@@ -100,6 +101,19 @@ CREATE TABLE employee_time_off (
 
 CREATE INDEX idx_timeoff_employee ON employee_time_off(employee_id, date_from, date_to);
 
+CREATE TABLE employee_breaks (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT UNSIGNED NOT NULL,
+    day_of_week TINYINT UNSIGNED NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    CONSTRAINT fk_emp_breaks_employee FOREIGN KEY (employee_id)
+        REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT chk_emp_breaks_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_emp_breaks_time CHECK (end_time > start_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_breaks_employee_day ON employee_breaks(employee_id, day_of_week);
 CREATE TABLE reservation_statuses (
     id TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(20) NOT NULL,
@@ -126,6 +140,7 @@ CREATE TABLE reservations (
     price_at_booking DECIMAL(8,2) NOT NULL,
     duration_at_booking SMALLINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reminder_sent_at DATETIME DEFAULT NULL,
     CONSTRAINT fk_reservations_user FOREIGN KEY (user_id)
         REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_reservations_employee FOREIGN KEY (employee_id)
@@ -238,6 +253,9 @@ INSERT INTO employee_availability (employee_id, day_of_week, start_time, end_tim
 (3, 1, '08:00', '16:00'), (3, 4, '08:00', '16:00'), (3, 5, '08:00', '14:00'),
 (4, 1, '09:00', '15:00'), (4, 2, '09:00', '15:00'), (4, 5, '09:00', '13:00');
 
+INSERT INTO employee_breaks (employee_id, day_of_week, start_time, end_time) VALUES
+(1, 1, '12:00', '12:30'), (1, 2, '12:00', '12:30'), (1, 3, '12:00', '12:30'),
+(2, 2, '14:00', '14:30'), (2, 3, '14:00', '14:30'), (2, 4, '14:00', '14:30');
 INSERT INTO employee_time_off (employee_id, date_from, date_to, reason) VALUES
 (1, '2026-12-23', '2026-12-31', 'Urlop świąteczny'),
 (3, '2026-11-10', '2026-11-12', 'Szkolenie techniczne');
@@ -254,3 +272,21 @@ INSERT INTO reservation_status_history (reservation_id, old_status_id, new_statu
 INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES
 (1, 'confirm_reservation', 'reservations', 1),
 (1, 'cancel_reservation', 'reservations', 2);
+
+ALTER TABLE reservations ADD COLUMN reminder_sent_at DATETIME DEFAULT NULL AFTER created_at;
+
+/* mala poprawka xdlol */
+
+CREATE TABLE employee_breaks (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT UNSIGNED NOT NULL,
+    day_of_week TINYINT UNSIGNED NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    CONSTRAINT fk_emp_breaks_employee FOREIGN KEY (employee_id)
+        REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT chk_emp_breaks_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_emp_breaks_time CHECK (end_time > start_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_breaks_employee_day ON employee_breaks(employee_id, day_of_week);

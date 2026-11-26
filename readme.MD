@@ -74,7 +74,32 @@ sudo systemctl start mariadb
 Wpisz dane logowania do `config.php`.  
 Uwaga: Port moze byc inny w zaleznosci od konfiguracji. U nas jest to 3307
 
-### 4. Wielkopomna chwila przy której świętujesz albo płaczesz
+### 4. Maile i przypomnienia
+
+Maile (potwierdzenia, przełożenia, przypomnienia, reset hasła) idą przez SMTP z PHPMailera. Ustaw w `.env`:
+
+```env
+APP_URL=http://localhost:8000
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USER=login
+MAIL_PASS=haslo
+MAIL_SECURE=tls
+MAIL_FROM=rezerwacje@example.com
+MAIL_FROM_NAME=PC Serwis
+```
+
+Bez `MAIL_HOST` nic nie wychodzi na zewnątrz, maile lądują w `storage/logs/mail.log`, więc lokalnie nie trzeba nic konfigurować.
+
+Przypomnienia o wizytach (na 24h przed) wysyła skrypt, który trzeba odpalać z crona co kilka minut:
+
+```bash
+*/15 * * * * php /sciezka/do/projektu/bin/reminders.php
+```
+
+Na XAMPP/Windows to samo robi Harmonogram zadań z `php.exe bin\reminders.php`.
+
+### 5. Wielkopomna chwila przy której świętujesz albo płaczesz
 
 ```bash
 php -S localhost:8000 -t public

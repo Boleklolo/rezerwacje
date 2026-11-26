@@ -4,6 +4,7 @@
 namespace App\Controllers;
 
 use App\Core\Database;
+use App\Core\Mailer;
 use PDO;
 
 class EmployeeController
@@ -134,6 +135,9 @@ class EmployeeController
                 (int)$_SESSION['user']['id'],
             ]);
             $pdo->commit();
+            if ($newStatusCode === 'confirmed') {
+                Mailer::reservation($id, 'confirmed');
+            }
             setFlash('Status wizyty został zmieniony.', 'success');
         } catch (\PDOException $e) {
             if ($pdo->inTransaction()) {

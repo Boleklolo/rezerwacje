@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\Database;
+use App\Core\Mailer;
 use PDO;
 
 class PasswordResetController
@@ -54,13 +55,13 @@ class PasswordResetController
             $stmtIns = $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, ?)');
             $stmtIns->execute([(int)$user['id'], hash('sha256', $token), $expires]);
 
-            $link = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http')
-                . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
-                . '/password-reset/confirm?token=' . urlencode($token);
+            $link = Mailer::baseUrl() . '/password-reset/confirm?token=' . urlencode($token);
 
-            $logDir = dirname(__DIR__, 2) . '/storage/logs';
-            @mkdir($logDir, 0755, true);
-            error_log(date('[Y-m-d H:i:s] ') . "Password reset link for {$email}: {$link}" . PHP_EOL, 3, $logDir . '/reset.log');
+            Mailer::send($email, 'Reset hasła',
+                '<p>Cześć ' . htmlspecialchars($user['name']) . ',</p>'
+                . '<p>Aby ustawić nowe hasło, otwórz ten link (ważny przez godzinę):</p>'
+                . '<p><a href="' . htmlspecialchars($link) . '">' . htmlspecialchars($link) . '</a></p>'
+                . '<p>Jeśli to nie Ty, zignoruj tę wiadomość.</p>');
         }
 
         setFlash('Jeżeli konto istnieje, link do zmiany hasła został wygenerowany.', 'success');

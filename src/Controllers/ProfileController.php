@@ -55,10 +55,10 @@ class ProfileController
                     <input type="password" name="current_password" required>
                 </label><br><br>
                 <label>Nowe hasło<br>
-                    <input type="password" name="new_password" required minlength="6">
+                    <input type="password" name="new_password" required minlength="8" maxlength="200">
                 </label><br><br>
                 <label>Powtórz nowe hasło<br>
-                    <input type="password" name="new_password_confirm" required minlength="6">
+                    <input type="password" name="new_password_confirm" required minlength="8" maxlength="200">
                 </label><br><br>
                 <button type="submit">Zmień hasło</button>
             </form>
