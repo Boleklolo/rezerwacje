@@ -17,6 +17,18 @@ class ProfileController
         }
     }
 
+    private function logActivity(int $userId, string $action, string $description): void
+    {
+    $pdo = Database::get();
+
+    $stmt = $pdo->prepare(
+        'INSERT INTO user_activity (user_id, action, description)
+         VALUES (?, ?, ?)'
+    );
+
+    $stmt->execute([$userId, $action, $description]);
+    }
+
     public function show(): void
     {
         $userId = (int)$_SESSION['user']['id'];
@@ -25,6 +37,16 @@ class ProfileController
         $stmt = $pdo->prepare('SELECT name, surname, email, phone FROM users WHERE id = ? LIMIT 1');
         $stmt->execute([$userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt = $pdo->prepare(
+        'SELECT action, description, created_at
+        FROM user_activity
+         WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT 20'
+        );
+
+        $stmt->execute([$userId]);
+    $activities = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $content = '
             <div class="auth-wrapper">
@@ -64,10 +86,27 @@ class ProfileController
             </form>
 
             <p><a href="/moje-rezerwacje">Powrót</a></p>
+            <hr>
+            <h2>Historia operacji</h2>
+            <div class="activity-history">
+            ' . ($historyHtml !== '' ? $historyHtml : '<p>Brak historii operacji.</p>') . '
+            </div>
             </div>
             </div>
         ';
         view('Moje konto', $content);
+    }
+    $historyHtml = '';
+
+    foreach ($activities as $activity) {
+    $historyHtml .= '
+        <div class="activity-item">
+            <strong>' . htmlspecialchars($activity['action']) . '</strong>
+            <p>' . htmlspecialchars($activity['description']) . '</p>
+            <small>' . date('d.m.Y H:i', strtotime($activity['created_at'])) . '</small>
+        </div>
+        <hr>
+    ';
     }
 
     public function update(): void
@@ -98,6 +137,11 @@ class ProfileController
         $pdo = Database::get();
         $stmt = $pdo->prepare('UPDATE users SET name = ?, surname = ?, phone = ? WHERE id = ?');
         $stmt->execute([$name, $surname, $phone !== '' ? $phone : null, $userId]);
+        $this->logActivity(
+        $userId,
+        'Zmiana danych profilu',
+        'Zaktualizowano dane profilu użytkownika.'
+        );
 
         // Odswiezamy dane w sesji, zeby np. naglowek od razu pokazywal nowe imie
         $_SESSION['user']['name']    = $name;
@@ -158,6 +202,11 @@ class ProfileController
         $newHash = password_hash($newPassword, PASSWORD_ARGON2ID);
         $stmt = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
         $stmt->execute([$newHash, $userId]);
+        $this->logActivity(
+        $userId,
+        'Zmiana hasła',
+        'Hasło do konta zostało zmienione.'
+        );
         session_regenerate_id(true);
         setFlash('Hasło zostało zmienione.', 'success');
         header('Location: /profil');
