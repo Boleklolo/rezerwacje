@@ -1,10 +1,12 @@
 # Projekt Zaliczeniowy kl. 5KT
 
-## Autorstwa:
+System rezerwacji usług umożliwiający klientom wybór usługi, pracownika i dostępnego terminu. Aplikacja wykorzystuje PHP, MySQL/MariaDB, HTML, CSS i JavaScript.
+
+## Autorzy:
 
 * Michał Kordek
 * Mateusz Mazurek
-* Jakub Boras ps(czajnik kubz kubus pukla pulka felga)
+* Jakub Boras
 
 ## Diagram bazy danych
 
@@ -12,13 +14,13 @@
 <small>*Wygenerowano przez Jakuba Borasa / Źródło: dbdiagram.io*</small>
 
 ### Po co htaccess?
-Bo używamy PSR-4, a bez tego `/login` widniałby jako 404.
+Plik `public/.htaccess` przekazuje żądania do `public/index.php`, dzięki czemu aplikacja obsługuje adresy takie jak `/login`.
 
 ---
 
 ## Jak to odpalić
 
-Izdie to mniej więcej tak:
+Aplikację można uruchomić lokalnie w kilku krokach:
 
 ### 1. Zależności
 
@@ -28,51 +30,49 @@ composer install
 
 ### 2. Baza
 
-Jeśli nie masz mysql'a, możesz zainstalować go z użyciem
+Jeśli nie masz MySQL, możesz go zainstalować:
 
 ```bash
 sudo apt update && sudo apt install mysql-server -y
 ```
 
 
-Na nowiutkim Debianie nie ma `mysql-server` więc zamiast tego instaluje
+Jeśli pakiet `mysql-server` nie jest dostępny, możesz zainstalować MariaDB:
 
 ```bash
 sudo apt update && sudo apt install mariadb-server -y
 ```
 
-Aby skonfigurować hasło dla roota odpalasz
+Aby skonfigurować serwer MariaDB, uruchom:
 
 ```bash
 sudo mariadb-secure-installation
 ```
 
-Zczaiłem sie że potrzeba jeszcze
+Wymagane jest również rozszerzenie PHP do obsługi MySQL:
 
 ```bash
 sudo apt install php-mysql
 ```
 
-I importować z użyciem
-
-```bash
-mysql -u root -p -e "CREATE DATABASE rezerwacje CHARACTER SET utf8mb4"
-mysql -u root -p rezerwacje < database/database.sql
-```
-
-Oczywiście niektórzy w naszej grupie (tak ty pukla) nie mają takiej zaawansowanej wiedzy i korzystają z XAMPP'a.  
-Ja za to nie odpowiadam i jesteś unicorn userem nobku
-
-Na koniec:
+Uruchom serwer bazy danych:
 
 ```bash
 sudo systemctl start mariadb
 ```
 
+Utwórz bazę i zaimportuj schemat oraz dane testowe:
+
+```bash
+mariadb -u root -p -e "CREATE DATABASE rezerwacje CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+mariadb -u root -p rezerwacje < database/database.sql
+```
+
+Na Windowsie można zamiast tego skorzystać z XAMPP i zaimportować `database/database.sql` przez phpMyAdmin.
+
 ### 3. Config
 
-Wpisz dane logowania do `config.php`.  
-Uwaga: Port moze byc inny w zaleznosci od konfiguracji. U nas jest to 3307
+Skopiuj `.env.example` do `.env` i wpisz w nim dane dostępowe do bazy (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`). Konfiguracja aplikacji jest odczytywana z `.env`; nie umieszczaj haseł w repozytorium.
 
 ### 4. Maile i przypomnienia
 
@@ -91,31 +91,37 @@ MAIL_FROM_NAME=PC Serwis
 
 Bez `MAIL_HOST` nic nie wychodzi na zewnątrz, maile lądują w `storage/logs/mail.log`, więc lokalnie nie trzeba nic konfigurować.
 
-Przypomnienia o wizytach (na 24h przed) wysyła skrypt, który trzeba odpalać z crona co kilka minut:
+Przypomnienia o wizytach (24 godziny przed terminem) wysyła skrypt `src/bin/reminders.php`. Można go uruchamiać z crona co 15 minut:
 
 ```bash
-*/15 * * * * php /sciezka/do/projektu/bin/reminders.php
+*/15 * * * * cd /sciezka/do/projektu && php src/bin/reminders.php
 ```
 
-Na XAMPP/Windows to samo robi Harmonogram zadań z `php.exe bin\reminders.php`.
+Na Windowsie można skonfigurować Harmonogram zadań, aby uruchamiał `php.exe` z argumentem `src\bin\reminders.php` i katalogiem projektu jako katalogiem roboczym.
 
-### 5. Wielkopomna chwila przy której świętujesz albo płaczesz
+### 5. Uruchomienie aplikacji
 
 ```bash
 php -S localhost:8000 -t public
 ```
 
-- `-S` to taki lokalny web server, żeby nie trzeba było włączać Apache  
-- `-t` mówi, że webroot to `public` (żeby działało to jak backend, a nie jak jakiś file hosting)
+- `-S` uruchamia wbudowany serwer PHP.
+- `-t public` ustawia katalog `public` jako katalog główny aplikacji.
 
-![Opa](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/1000003709.jpg?raw=true "wazne")
+Kontrole składni PHP, struktury SQL i przykładów nakładania terminów można uruchomić poleceniem:
+
+```bash
+composer test
+```
+
+![Podgląd projektu](https://github.com/Boleklolo/rezerwacje/blob/main/showcase/1000003709.jpg?raw=true "Podgląd projektu")
 
 ---
 
 
 
 ## Jak działa auth + widoki
-*(dla osób, które nigdy nie robiły „prawie-dynamicznych” stron (pokroju reacta lub uzywajacych ejs))*
+*(opis przepływu uwierzytelniania oraz renderowania widoków)*
 
 ### 1. Flow logowania / rejestracji (Auth)
 
@@ -134,16 +140,17 @@ Cała logika siedzi w `AuthController`.
 
 **Logowanie (`/login`)**
 1. Użytkownik podaje email + hasło
-2. `AuthController::login()` szuka użytkownika w bazie (czy na 6 warto zrobic jakis caching pod wydajność?)
+2. `AuthController::login()` wyszukuje użytkownika w bazie.
 3. Sprawdza hasło przez `password_verify()`
-4. Jak OK > wrzuca do `$_SESSION['user']` tylko bezpieczne dane (id, name, role itd.)
+4. Po poprawnej weryfikacji zapisuje w `$_SESSION['user']` podstawowe dane użytkownika (np. id, imię i rolę).
 5. Przekierowuje w zależności od roli:
    - `admin` > `/admin`
-   - `employee` / `client` > `/moje-rezerwacje`
+   - `employee` > `/pracownik/rezerwacje`
+   - `client` > `/moje-rezerwacje`
 
 **Wylogowanie (`/logout`)**
 - Czyści sesję i cookie sesyjne
-- Wyrzuca na `/login`
+- Przekierowuje na `/login`
 
 **Ważne**
 - Same ukrycie linku w menu nie jest zabezpieczeniem.
@@ -208,7 +215,7 @@ A `layout.php` wygląda mniej więcej tak:
 
 - Zamiast w każdym pliku kopiować cały HTML (header + footer + css), piszemy tylko środek strony.
 - Layout jest jeden > CSS, nawigacja i stopka są zawsze takie same.
-- To ta sama idea co EJS / Blade / Twig, tylko zrobiona na piechotę w 10 linijkach bo po co sie z tym zabawiać.
+- To podobna idea jak w silnikach szablonów, takich jak EJS, Blade czy Twig, zrealizowana przy użyciu prostego wspólnego układu.
 
 **Kiedy dodajesz nową stronę:**
 1. W kontrolerze budujesz string `$content` (albo heredoc)
@@ -228,5 +235,5 @@ A `layout.php` wygląda mniej więcej tak:
 | Klient | ola.klient@example.com | klient2 |
 | Klient | kamil.klient@example.com | klient3 |
 
-## Ciekawostka jak ktoś pisze readme w VSC
-### Możesz wcisnąć CTRL + SHIFT + V aby zobaczyć podgląd markdown
+## Podgląd pliku README
+W Visual Studio Code podgląd Markdown można otworzyć skrótem `Ctrl + Shift + V`.

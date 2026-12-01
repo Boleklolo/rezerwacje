@@ -46,7 +46,19 @@ class ProfileController
         );
 
         $stmt->execute([$userId]);
-    $activities = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $activities = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $historyHtml = '';
+        foreach ($activities as $activity) {
+            $historyHtml .= '
+                <div class="activity-item">
+                    <strong>' . htmlspecialchars($activity['action']) . '</strong>
+                    <p>' . htmlspecialchars($activity['description']) . '</p>
+                    <small>' . date('d.m.Y H:i', strtotime($activity['created_at'])) . '</small>
+                </div>
+                <hr>
+            ';
+        }
 
         $content = '
             <div class="auth-wrapper">
@@ -95,18 +107,6 @@ class ProfileController
             </div>
         ';
         view('Moje konto', $content);
-    }
-    $historyHtml = '';
-
-    foreach ($activities as $activity) {
-    $historyHtml .= '
-        <div class="activity-item">
-            <strong>' . htmlspecialchars($activity['action']) . '</strong>
-            <p>' . htmlspecialchars($activity['description']) . '</p>
-            <small>' . date('d.m.Y H:i', strtotime($activity['created_at'])) . '</small>
-        </div>
-        <hr>
-    ';
     }
 
     public function update(): void

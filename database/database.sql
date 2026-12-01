@@ -3,6 +3,8 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS admin_logs;
 DROP TABLE IF EXISTS login_attempts;
+DROP TABLE IF EXISTS password_resets;
+DROP TABLE IF EXISTS user_activity;
 DROP TABLE IF EXISTS reservation_status_history;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS reservation_statuses;
@@ -273,27 +275,9 @@ INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES
 (1, 'confirm_reservation', 'reservations', 1),
 (1, 'cancel_reservation', 'reservations', 2);
 
-ALTER TABLE reservations ADD COLUMN reminder_sent_at DATETIME DEFAULT NULL AFTER created_at;
-
-/* mala poprawka xdlol */
-
-CREATE TABLE employee_breaks (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    employee_id INT UNSIGNED NOT NULL,
-    day_of_week TINYINT UNSIGNED NOT NULL,
-    start_time TIME NOT NULL,
-    end_time TIME NOT NULL,
-    CONSTRAINT fk_emp_breaks_employee FOREIGN KEY (employee_id)
-        REFERENCES employees(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT chk_emp_breaks_day CHECK (day_of_week BETWEEN 0 AND 6),
-    CONSTRAINT chk_emp_breaks_time CHECK (end_time > start_time)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE INDEX idx_breaks_employee_day ON employee_breaks(employee_id, day_of_week);
-
 CREATE TABLE user_activity (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
     action VARCHAR(100) NOT NULL,
     description VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
