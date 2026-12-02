@@ -1,6 +1,13 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP VIEW IF EXISTS v_reservation_details;
+DROP VIEW IF EXISTS v_employee_schedule;
+DROP TRIGGER IF EXISTS trg_reservations_no_overlap_insert;
+DROP TRIGGER IF EXISTS trg_reservations_no_overlap_update;
+DROP TRIGGER IF EXISTS trg_reservations_activity_insert;
+DROP TRIGGER IF EXISTS trg_reservations_activity_status_update;
+DROP TABLE IF EXISTS user_activity;
 DROP TABLE IF EXISTS admin_logs;
 DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS password_resets;
@@ -177,6 +184,16 @@ CREATE TABLE reservation_status_history (
 
 CREATE INDEX idx_hist_reservation ON reservation_status_history(reservation_id);
 
+CREATE TABLE user_activity (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    action VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_user_activity_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE admin_logs (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     admin_id INT UNSIGNED NOT NULL,
@@ -275,11 +292,144 @@ INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES
 (1, 'confirm_reservation', 'reservations', 1),
 (1, 'cancel_reservation', 'reservations', 2);
 
-CREATE TABLE user_activity (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id INT UNSIGNED NOT NULL,
-    action VARCHAR(100) NOT NULL,
-    description VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+DROP VIEW IF EXISTS v_reservation_details;
+CREATE VIEW v_reservation_details AS
+SELECT
+    r.id,
+    r.reservation_date,
+    r.start_time,
+    r.end_time,
+    r.price_at_booking,
+    r.status_id,
+    rs.code AS status_code,
+    rs.label AS status_label,
+    r.service_id,
+    s.name AS service_name,
+    sc.name AS category_name,
+    r.employee_id,
+    eu.name AS employee_name,
+    eu.surname AS employee_surname,
+    r.user_id AS client_id,
+    cu.name AS client_name,
+    cu.surname AS client_surname,
+    cu.email AS client_email
+FROM reservations r
+JOIN reservation_statuses rs ON rs.id = r.status_id
+JOIN services s ON s.id = r.service_id
+JOIN service_categories sc ON sc.id = s.category_id
+JOIN employees e ON e.id = r.employee_id
+JOIN users eu ON eu.id = e.user_id
+JOIN users cu ON cu.id = r.user_id;
+
+DROP VIEW IF EXISTS v_employee_schedule;
+CREATE VIEW v_employee_schedule AS
+SELECT
+    r.id AS reservation_id,
+    r.reservation_date,
+    r.start_time,
+    r.end_time,
+    r.status_id,
+    rs.code AS status_code,
+    rs.label AS status_label,
+    r.employee_id,
+    eu.name AS employee_name,
+    eu.surname AS employee_surname,
+    r.user_id AS client_id,
+    cu.name AS client_name,
+    cu.surname AS client_surname,
+    cu.phone AS client_phone,
+    r.service_id,
+    s.name AS service_name,
+    s.duration AS service_duration
+FROM reservations r
+JOIN reservation_statuses rs ON rs.id = r.status_id
+JOIN employees e ON e.id = r.employee_id
+JOIN users eu ON eu.id = e.user_id
+JOIN users cu ON cu.id = r.user_id
+JOIN services s ON s.id = r.service_id;
+
+DELIMITER //
+
+CREATE TRIGGER trg_reservations_no_overlap_insert
+BEFORE INSERT ON reservations
+FOR EACH ROW
+BEGIN
+    DECLARE overlap_count INT DEFAULT 0;
+
+    SELECT COUNT(*)
+    INTO overlap_count
+    FROM reservations r
+    JOIN reservation_statuses rs ON rs.id = r.status_id
+    WHERE r.employee_id = NEW.employee_id
+      AND r.reservation_date = NEW.reservation_date
+      AND rs.code <> 'cancelled'
+      AND NEW.start_time < r.end_time
+      AND NEW.end_time > r.start_time;
+
+    IF overlap_count > 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Termin koliduje z istniejaca rezerwacja';
+    END IF;
+END//
+
+CREATE TRIGGER trg_reservations_no_overlap_update
+BEFORE UPDATE ON reservations
+FOR EACH ROW
+BEGIN
+    DECLARE overlap_count INT DEFAULT 0;
+
+    IF NEW.status_id <> OLD.status_id OR
+       NEW.employee_id <> OLD.employee_id OR
+       NEW.reservation_date <> OLD.reservation_date OR
+       NEW.start_time <> OLD.start_time OR
+       NEW.end_time <> OLD.end_time THEN
+        SELECT COUNT(*)
+        INTO overlap_count
+        FROM reservations r
+        JOIN reservation_statuses rs ON rs.id = r.status_id
+        WHERE r.id <> OLD.id
+          AND r.employee_id = NEW.employee_id
+          AND r.reservation_date = NEW.reservation_date
+          AND rs.code <> 'cancelled'
+          AND NEW.start_time < r.end_time
+          AND NEW.end_time > r.start_time
+          AND (SELECT code FROM reservation_statuses WHERE id = NEW.status_id) <> 'cancelled';
+
+        IF overlap_count > 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Termin koliduje z istniejaca rezerwacja';
+        END IF;
+    END IF;
+END//
+
+CREATE TRIGGER trg_reservations_activity_insert
+AFTER INSERT ON reservations
+FOR EACH ROW
+BEGIN
+    INSERT INTO user_activity (user_id, action, description)
+    VALUES (
+        NEW.user_id,
+        'reservation_created',
+        CONCAT('Utworzono rezerwację nr ', NEW.id)
+    );
+END//
+
+CREATE TRIGGER trg_reservations_activity_status_update
+AFTER UPDATE ON reservations
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.status_id <=> OLD.status_id) THEN
+        INSERT INTO user_activity (user_id, action, description)
+        VALUES (
+            NEW.user_id,
+            'reservation_status_changed',
+            CONCAT(
+                'Zmieniono status rezerwacji nr ', NEW.id,
+                ' z statusu ', OLD.status_id,
+                ' na ', NEW.status_id
+            )
+        );
+    END IF;
+END//
+
+DELIMITER ;
