@@ -45,6 +45,23 @@ if ($sql === false) {
         || !str_contains($sql, 'CONSTRAINT fk_reservations_user')) {
         $failures[] = 'Brakuje kluczowych relacji rezerwacji.';
     }
+
+    if (!str_contains($sql, 'CREATE VIEW v_reservation_details')
+        || !str_contains($sql, 'CREATE VIEW v_employee_schedule')) {
+        $failures[] = 'Brakuje wymaganych widoków bazodanowych.';
+    }
+
+    if (!str_contains($sql, 'CREATE TRIGGER trg_reservations_no_overlap_insert')
+        || !str_contains($sql, 'CREATE TRIGGER trg_reservations_no_overlap_update')
+        || !str_contains($sql, 'CREATE TRIGGER trg_reservations_activity_insert')
+        || !str_contains($sql, 'CREATE TRIGGER trg_reservations_activity_status_update')) {
+        $failures[] = 'Brakuje wymaganych wyzwalaczy bazodanowych.';
+    }
+}
+
+$viewMigration = $root . '/database/migrations/001_create_reservation_details_view.sql';
+if (!is_file($viewMigration) || !str_contains(file_get_contents($viewMigration), 'CREATE OR REPLACE VIEW v_reservation_details')) {
+    $failures[] = 'Brakuje migracji widoku v_reservation_details.';
 }
 
 $overlaps = static fn(int $newStart, int $newEnd, int $oldStart, int $oldEnd): bool =>

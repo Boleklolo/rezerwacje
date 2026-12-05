@@ -53,20 +53,23 @@ class ReservationController
             $cancelForm = '';
             $rescheduleLink = '';
             if ((int)$reservation['can_cancel'] === 1) {
-                $rescheduleLink = '<a class="btn secondary" href="/moje-rezerwacje/przeloz?id=' . (int)$reservation['id'] . '">Przełóż</a> ';
-                $cancelForm = '<form method="post" action="/moje-rezerwacje/anuluj" onsubmit="return confirm(\'Czy na pewno chcesz anulować tę rezerwację?\')">' . csrfField() . '
+                $rescheduleLink = '<a class="btn secondary reservation-reschedule" href="/moje-rezerwacje/przeloz?id=' . (int)$reservation['id'] . '">Przełóż</a>';
+                $cancelForm = '<form class="reservation-inline-form" method="post" action="/moje-rezerwacje/anuluj" onsubmit="return confirm(\'Czy na pewno chcesz anulować tę rezerwację?\')">' . csrfField() . '
                     <input type="hidden" name="id" value="' . (int)$reservation['id'] . '">
-                    <button type="submit" class="danger">Anuluj rezerwację</button>
+                    <button type="submit" class="danger reservation-cancel">Anuluj rezerwację</button>
                 </form>';
             }
+            $actionsHtml = $rescheduleLink !== '' || $cancelForm !== ''
+                ? '<div class="reservation-actions">' . $rescheduleLink . $cancelForm . '</div>'
+                : '—';
 
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($dateLabel . ' ' . $time) . '</td>
                 <td>' . htmlspecialchars($reservation['service_name']) . '</td>
                 <td>' . htmlspecialchars($reservation['employee_name'] . ' ' . $reservation['employee_surname']) . '</td>
-                <td>' . htmlspecialchars(number_format((float)$reservation['price_at_booking'], 2, ',', ' ')) . ' zł</td>
+                <td class="reservation-price">' . htmlspecialchars(number_format((float)$reservation['price_at_booking'], 2, ',', ' ')) . '&nbsp;zł</td>
                 <td>' . htmlspecialchars($reservation['status']) . '</td>
-                <td>' . $rescheduleLink . $cancelForm . '</td>
+                <td class="reservation-action-cell">' . $actionsHtml . '</td>
             </tr>';
         }
 
@@ -75,10 +78,12 @@ class ReservationController
             <h1>Moje rezerwacje</h1>
             ' . flash() . '
             <p><a class="btn" href="/rezerwacja">Nowa rezerwacja</a></p>
-            <table>
+            <div class="reservation-table-wrap">
+            <table class="reservation-table">
                 <tr><th>Termin</th><th>Usługa</th><th>Pracownik</th><th>Cena</th><th>Status</th><th>Akcja</th></tr>
                 ' . ($rowsHtml !== '' ? $rowsHtml : '<tr><td colspan="6">Brak rezerwacji.</td></tr>') . '
             </table>
+            </div>
             </div></div>
         ';
         view('Moje rezerwacje', $content);

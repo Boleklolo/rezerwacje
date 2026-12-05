@@ -276,6 +276,112 @@ p.success {
     padding-top: 1.5rem;
 }
 
+.profile-page > div {
+    width: min(100%, 960px);
+}
+
+.profile-forms {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1.25rem;
+}
+
+.profile-panel {
+    min-width: 0;
+}
+
+.profile-forms h2 {
+    margin-bottom: 0.75rem;
+    font-size: 1.2rem;
+}
+
+.profile-forms form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    padding: 1.25rem;
+    gap: 0.75rem;
+}
+
+.profile-forms form > br {
+    display: none;
+}
+
+.profile-forms form label {
+    margin: 0;
+}
+
+.profile-forms form input {
+    max-width: none;
+}
+
+.profile-forms form > p {
+    margin: 0;
+    color: var(--color-text-secondary);
+}
+
+.profile-page hr {
+    margin: 1.25rem 0;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.activity-history {
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface);
+}
+
+.activity-history > hr {
+    display: none;
+}
+
+.activity-item {
+    display: grid;
+    grid-template-columns: minmax(11rem, 0.8fr) minmax(0, 1.5fr) auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.activity-item:last-child {
+    border-bottom: 0;
+}
+
+.activity-item p,
+.activity-item small {
+    margin: 0;
+}
+
+.activity-item p {
+    color: var(--color-text-secondary);
+}
+
+.activity-item small {
+    color: var(--color-muted);
+    white-space: nowrap;
+}
+
+.admin-page .card form.admin-filter-form,
+.admin-page form.card.admin-filter-form {
+    max-width: none;
+}
+
+.admin-page table tbody tr:nth-child(even) td {
+    background: var(--color-surface);
+}
+
+.admin-page table tbody tr:nth-child(odd) td {
+    background: #fcfdfe;
+}
+
+.admin-page table tbody tr:hover td {
+    background: var(--color-primary-soft);
+}
 
 td form,
 .card form {
@@ -336,6 +442,65 @@ td select,
 td input {
     margin-bottom: 0;
     width: auto;
+}
+
+.reservation-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+    width: max-content;
+}
+
+.reservation-actions .reservation-inline-form {
+    display: block;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.reservation-actions .btn,
+.reservation-actions button {
+    width: auto;
+    min-height: 2.5rem;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.reservation-price,
+.reservation-price span,
+.reservation-action-cell {
+    white-space: nowrap;
+}
+
+.reservation-price {
+    width: 7rem;
+}
+
+.reservation-action-cell {
+    white-space: nowrap;
+}
+
+.reservation-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.reservation-table {
+    width: max-content;
+    min-width: 100%;
+}
+
+.reservation-table td:nth-child(1) {
+    white-space: nowrap;
+}
+
+.reservation-table td:nth-child(2) {
+    white-space: nowrap;
 }
 
 textarea {
@@ -659,6 +824,23 @@ button.danger:hover {
 @media (max-width: 700px) {
     .admin-page {
         padding: 0.5rem 0;
+    }
+
+    .profile-page form input {
+        max-width: none;
+    }
+
+    .profile-forms {
+        grid-template-columns: 1fr;
+    }
+
+    .activity-item {
+        grid-template-columns: 1fr;
+        gap: 0.35rem;
+    }
+
+    .activity-item small {
+        white-space: normal;
     }
 
     .admin-page h1 {

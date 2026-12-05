@@ -61,41 +61,45 @@ class ProfileController
         }
 
         $content = '
-            <div class="auth-wrapper">
+            <div class="auth-wrapper profile-page">
             <div>
             <h1>Moje konto</h1>
             ' . flash() . '
+            <div class="profile-forms">
+            <section class="profile-panel">
+            <h2>Dane profilu</h2>
             <form method="post" action="/profil">
                 ' . csrfField() . '
                 <label>Imię<br>
                     <input type="text" name="name" value="' . htmlspecialchars($user['name']) . '" required>
-                </label><br><br>
+                </label>
                 <label>Nazwisko<br>
                     <input type="text" name="surname" value="' . htmlspecialchars($user['surname']) . '" required>
-                </label><br><br>
+                </label>
                 <label>Telefon<br>
                     <input type="text" name="phone" value="' . htmlspecialchars($user['phone'] ?? '') . '">
-                </label><br><br>
+                </label>
                 <p>E-mail: ' . htmlspecialchars($user['email']) . ' (nieedytowalny)</p>
                 <button type="submit">Zapisz zmiany</button>
             </form>
-
-            <hr>
-
+            </section>
+            <section class="profile-panel">
             <h2>Zmiana hasła</h2>
             <form method="post" action="/profil/haslo">
                 ' . csrfField() . '
                 <label>Aktualne hasło<br>
                     <input type="password" name="current_password" required>
-                </label><br><br>
+                </label>
                 <label>Nowe hasło<br>
                     <input type="password" name="new_password" required minlength="8" maxlength="200">
-                </label><br><br>
+                </label>
                 <label>Powtórz nowe hasło<br>
                     <input type="password" name="new_password_confirm" required minlength="8" maxlength="200">
-                </label><br><br>
+                </label>
                 <button type="submit">Zmień hasło</button>
             </form>
+            </section>
+            </div>
 
             <p><a href="/moje-rezerwacje">Powrót</a></p>
             <hr>
