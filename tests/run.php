@@ -47,8 +47,27 @@ if ($reservationController === false
 $profileController = file_get_contents($root . '/src/Controllers/ProfileController.php');
 if ($profileController === false
     || !str_contains($profileController, 'FROM reservation_status_history h')
+<<<<<<< HEAD
     || !str_contains($profileController, 'WHERE h.changed_by = ?')) {
     $failures[] = 'Historia operacji profilu nie uwzględnia zmian statusu wykonanych przez użytkownika.';
+=======
+    || !str_contains($profileController, 'WHERE h.changed_by = ?')
+    || !str_contains($profileController, "action <> \\'reservation_status_changed\\'")
+    || !str_contains($profileController, "'reservation_created' => 'Utworzenie rezerwacji'")) {
+    $failures[] = 'Historia operacji profilu nie pokazuje unikalnych i czytelnych wpisów użytkownika.';
+}
+
+$employeeController = file_get_contents($root . '/src/Controllers/EmployeeController.php');
+if ($employeeController === false
+    || !str_contains($employeeController, "(rs.code <> \\'cancelled\\' AND TIMESTAMP")) {
+    $failures[] = 'Anulowane wizyty nadal są traktowane jako nadchodzące.';
+}
+
+$mailer = file_get_contents($root . '/src/Core/Mailer.php');
+if ($mailer === false
+    || !preg_match('/\\$m->send\\(\\);\\s*self::logMail\\(\\$to, \\$subject, \\$html\\);/', $mailer)) {
+    $failures[] = 'Udane wysyłki SMTP nie zapisują pełnej wiadomości w mail.log.';
+>>>>>>> e5747dfde975aa157fb233f6a9c7b513cb7796ee
 }
 
 class BasePathRouterProbe

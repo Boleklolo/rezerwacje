@@ -135,7 +135,11 @@ sudo chown www-data:www-data /sciezka/do/rezerwacje/storage/logs
 sudo chmod 750 /sciezka/do/rezerwacje/storage/logs
 ```
 
+<<<<<<< HEAD
 Błędy połączenia z bazą i wysyłki e-mail są zapisywane w `storage/logs/error.log`, a wiadomości bez SMTP w `storage/logs/mail.log`. Błędy startowe PHP, w tym niepoprawny `.env`, mogą być widoczne wyłącznie w logu Apache, zwykle `/var/log/apache2/error.log`. Historia operacji jest zapisywana w bazie (`user_activity` i `reservation_status_history`), a nie w plikach logów serwera. Plik `mail.log` może zawierać linki resetujące hasło, więc nie udostępniaj go publicznie i ogranicz jego uprawnienia. Aby reset wysyłał link na e-mail, skonfiguruj działające SMTP w `.env`; bez SMTP link jest tylko w `mail.log`.
+=======
+Błędy połączenia z bazą i wysyłki e-mail są zapisywane w `storage/logs/error.log`, a pełne treści wiadomości w `storage/logs/mail.log` - zarówno przy wyłączonym SMTP, nieudanej wysyłce, jak i po udanej wysyłce SMTP. Błędy startowe PHP, w tym niepoprawny `.env`, mogą być widoczne wyłącznie w logu Apache, zwykle `/var/log/apache2/error.log`. Historia operacji jest zapisywana w bazie (`user_activity` i `reservation_status_history`), a nie w plikach logów serwera. Plik `mail.log` zawiera linki resetujące hasło, więc nie udostępniaj go publicznie i ogranicz jego uprawnienia. Aby reset wysyłał link na e-mail, skonfiguruj działające SMTP w `.env`; bez SMTP link jest tylko w `mail.log`.
+>>>>>>> e5747dfde975aa157fb233f6a9c7b513cb7796ee
 
 Kontrole składni PHP, struktury SQL i przykładów nakładania terminów można uruchomić poleceniem:
 
