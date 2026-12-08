@@ -3,6 +3,85 @@
 $root = dirname(__DIR__);
 $failures = [];
 
+require_once $root . '/src/helpers.php';
+require_once $root . '/src/Core/Router.php';
+require_once $root . '/vendor/autoload.php';
+
+$_ENV['APP_URL'] = 'https://makison.uk/rezerwacje';
+if (appBasePath() !== '/rezerwacje' || appUrl('/login') !== '/rezerwacje/login') {
+    $failures[] = 'Adresy aplikacji nie uwzględniają prefiksu /rezerwacje.';
+}
+
+$envExample = file_get_contents($root . '/.env.example');
+if ($envExample === false) {
+    $failures[] = 'Nie można odczytać pliku .env.example.';
+} else {
+    try {
+        Dotenv\Dotenv::parse($envExample);
+    } catch (Dotenv\Exception\InvalidFileException $e) {
+        $failures[] = '.env.example zawiera nieprawidłową składnię dotenv: ' . $e->getMessage();
+    }
+}
+
+ob_start();
+view('Test', '<a href="/login">Logowanie</a><form action="/login"></form>');
+$renderedView = ob_get_clean();
+if (!is_string($renderedView)
+    || !str_contains($renderedView, 'href="/rezerwacje/login"')
+    || !str_contains($renderedView, 'action="/rezerwacje/login"')
+    || !str_contains($renderedView, 'href="/rezerwacje/css/style.css')) {
+    $failures[] = 'Widok HTML nie dopisuje prefiksu do linków aplikacji.';
+}
+
+$reservationController = file_get_contents($root . '/src/Controllers/ReservationController.php');
+if ($reservationController === false
+    || preg_match('/header\\(\\s*[\'"]Location:\\s*\\//', $reservationController)) {
+    $failures[] = 'Przekierowania rezerwacji nie uwzględniają prefiksu aplikacji.';
+} elseif (!preg_match(
+    '/\\$action\\s*=\\s*\\$ignoreId\\s*===\\s*null\\s*\\?\\s*appUrl\\([\'"]\\/rezerwacja[\'"]\\)\\s*:\\s*appUrl\\([\'"]\\/moje-rezerwacje\\/przeloz[\'"]\\)/',
+    $reservationController
+) || !str_contains($reservationController, "htmlspecialchars(\$action, ENT_QUOTES, 'UTF-8')")) {
+    $failures[] = 'Formularz terminów zwracany przez AJAX nie używa adresu z prefiksem aplikacji.';
+}
+
+$profileController = file_get_contents($root . '/src/Controllers/ProfileController.php');
+if ($profileController === false
+    || !str_contains($profileController, 'FROM reservation_status_history h')
+    || !str_contains($profileController, 'WHERE h.changed_by = ?')
+    || !str_contains($profileController, "action <> \\'reservation_status_changed\\'")
+    || !str_contains($profileController, "'reservation_created' => 'Utworzenie rezerwacji'")) {
+    $failures[] = 'Historia operacji profilu nie pokazuje unikalnych i czytelnych wpisów użytkownika.';
+}
+
+$employeeController = file_get_contents($root . '/src/Controllers/EmployeeController.php');
+if ($employeeController === false
+    || !str_contains($employeeController, "(rs.code <> \\'cancelled\\' AND TIMESTAMP")) {
+    $failures[] = 'Anulowane wizyty nadal są traktowane jako nadchodzące.';
+}
+
+$mailer = file_get_contents($root . '/src/Core/Mailer.php');
+if ($mailer === false
+    || !preg_match('/\\$m->send\\(\\);\\s*self::logMail\\(\\$to, \\$subject, \\$html\\);/', $mailer)) {
+    $failures[] = 'Udane wysyłki SMTP nie zapisują pełnej wiadomości w mail.log.';
+}
+
+class BasePathRouterProbe
+{
+    public static bool $called = false;
+
+    public function home(): void
+    {
+        self::$called = true;
+    }
+}
+
+$router = new App\Core\Router();
+$router->get('/', [BasePathRouterProbe::class, 'home']);
+$router->dispatch('GET', '/rezerwacje/');
+if (!BasePathRouterProbe::$called) {
+    $failures[] = 'Router nie usuwa prefiksu /rezerwacje z żądania.';
+}
+
 $phpFiles = [];
 $directories = [$root . '/src', $root . '/public'];
 foreach ($directories as $directory) {

@@ -13,7 +13,7 @@ class ReservationController
         // Sprawdzenie czy user jest w ogóle zalogowany
         if (!isset($_SESSION['user'])) {
             setFlash('Musisz być zalogowany, aby zarządzać rezerwacjami.');
-            header('Location: /login');
+            header('Location: ' . appUrl('/login'));
             exit;
         }
     }
@@ -49,7 +49,7 @@ class ReservationController
         foreach ($reservations as $reservation) {
             $date = \DateTime::createFromFormat('!Y-m-d', $reservation['reservation_date']);
             $dateLabel = $date !== false ? $date->format('d.m.Y') : $reservation['reservation_date'];
-            $time = substr($reservation['start_time'], 0, 5) . '–' . substr($reservation['end_time'], 0, 5);
+            $time = substr($reservation['start_time'], 0, 5) . '-' . substr($reservation['end_time'], 0, 5);
             $cancelForm = '';
             $rescheduleLink = '';
             if ((int)$reservation['can_cancel'] === 1) {
@@ -61,7 +61,7 @@ class ReservationController
             }
             $actionsHtml = $rescheduleLink !== '' || $cancelForm !== ''
                 ? '<div class="reservation-actions">' . $rescheduleLink . $cancelForm . '</div>'
-                : '—';
+                : '-';
 
             $rowsHtml .= '<tr>
                 <td>' . htmlspecialchars($dateLabel . ' ' . $time) . '</td>
@@ -96,7 +96,7 @@ class ReservationController
         $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
         if ($id === false || $id <= 0) {
             setFlash('Nieprawidłowa rezerwacja.');
-            header('Location: /moje-rezerwacje');
+            header('Location: ' . appUrl('/moje-rezerwacje'));
             exit;
         }
 
@@ -116,13 +116,13 @@ class ReservationController
             if (!$reservation) {
                 $pdo->rollBack();
                 setFlash('Nie znaleziono rezerwacji.');
-                header('Location: /moje-rezerwacje');
+                header('Location: ' . appUrl('/moje-rezerwacje'));
                 exit;
             }
             if (!in_array($reservation['status_code'], ['pending', 'confirmed'], true) || !(int)$reservation['is_future']) {
                 $pdo->rollBack();
                 setFlash('Tej rezerwacji nie można już anulować.');
-                header('Location: /moje-rezerwacje');
+                header('Location: ' . appUrl('/moje-rezerwacje'));
                 exit;
             }
 
@@ -133,7 +133,7 @@ class ReservationController
                 $pdo->rollBack();
                 error_log('Reservation cancellation failed: cancelled status is missing.');
                 setFlash('Nie udało się anulować rezerwacji. Spróbuj ponownie później.');
-                header('Location: /moje-rezerwacje');
+                header('Location: ' . appUrl('/moje-rezerwacje'));
                 exit;
             }
 
@@ -152,7 +152,7 @@ class ReservationController
             setFlash('Nie udało się anulować rezerwacji. Spróbuj ponownie.');
         }
 
-        header('Location: /moje-rezerwacje');
+        header('Location: ' . appUrl('/moje-rezerwacje'));
         exit;
     }
 
@@ -300,7 +300,7 @@ class ReservationController
             !is_string($startTime) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $startTime) ||
             !is_string($comment) || mb_strlen($comment) > 255) {
             setFlash('Wypełnij wszystkie wymagane pola poprawnymi danymi.');
-            header('Location: /rezerwacja');
+            header('Location: ' . appUrl('/rezerwacja'));
             exit;
         }
 
@@ -319,7 +319,7 @@ class ReservationController
         if ($pendingStatusId === false) {
             error_log('Reservation creation failed: pending status is missing.');
             setFlash('Nie udało się złożyć rezerwacji. Spróbuj ponownie później.');
-            header('Location: /rezerwacja');
+            header('Location: ' . appUrl('/rezerwacja'));
             exit;
         }
 
@@ -399,7 +399,7 @@ class ReservationController
         }
 
         setFlash('Rezerwacja została pomyślnie złożona!', 'success');
-        header('Location: /moje-rezerwacje');
+        header('Location: ' . appUrl('/moje-rezerwacje'));
         exit;
     }
 
@@ -413,7 +413,7 @@ class ReservationController
         $reservation = $this->editableReservation($pdo, $id);
         if ($reservation === null) {
             setFlash('Tej rezerwacji nie można przełożyć.');
-            header('Location: /moje-rezerwacje');
+            header('Location: ' . appUrl('/moje-rezerwacje'));
             exit;
         }
 
@@ -459,7 +459,7 @@ class ReservationController
             !is_string($reservationDate) || !$this->validDate($reservationDate) ||
             !is_string($startTime) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $startTime)) {
             setFlash('Wybierz prawidłowy termin.');
-            header('Location: /moje-rezerwacje');
+            header('Location: ' . appUrl('/moje-rezerwacje'));
             exit;
         }
 
@@ -473,7 +473,7 @@ class ReservationController
         $current = $this->editableReservation($pdo, $id);
         if ($current === null) {
             setFlash('Tej rezerwacji nie można przełożyć.');
-            header('Location: /moje-rezerwacje');
+            header('Location: ' . appUrl('/moje-rezerwacje'));
             exit;
         }
         $employeeId = (int)$current['employee_id'];
@@ -485,7 +485,7 @@ class ReservationController
         if ($pendingStatusId === false) {
             error_log('Reservation reschedule failed: pending status is missing.');
             setFlash('Nie udało się przełożyć rezerwacji. Spróbuj ponownie później.');
-            header('Location: /moje-rezerwacje');
+            header('Location: ' . appUrl('/moje-rezerwacje'));
             exit;
         }
 
@@ -498,7 +498,7 @@ class ReservationController
             if ($reservation === null) {
                 $pdo->rollBack();
                 setFlash('Tej rezerwacji nie można przełożyć.');
-                header('Location: /moje-rezerwacje');
+                header('Location: ' . appUrl('/moje-rezerwacje'));
                 exit;
             }
 
@@ -546,7 +546,7 @@ class ReservationController
         }
 
         setFlash('Rezerwacja została przełożona.', 'success');
-        header('Location: /moje-rezerwacje');
+        header('Location: ' . appUrl('/moje-rezerwacje'));
         exit;
     }
 
@@ -588,13 +588,15 @@ class ReservationController
         }
 
         // Ten sam fragment sluzy do nowej rezerwacji i do przekladania
-        $action = $ignoreId === null ? '/rezerwacja' : '/moje-rezerwacje/przeloz';
+        $action = $ignoreId === null
+            ? appUrl('/rezerwacja')
+            : appUrl('/moje-rezerwacje/przeloz');
         $extra = $ignoreId === null
             ? '<label>Komentarz (opcjonalnie)<br><input type="text" name="comment" maxlength="255"></label>'
             : '<input type="hidden" name="id" value="' . $ignoreId . '">';
 
         return '
-            <form method="post" action="' . $action . '">
+            <form method="post" action="' . htmlspecialchars($action, ENT_QUOTES, 'UTF-8') . '">
                 ' . csrfField() . '
                 <input type="hidden" name="service_id" value="' . $serviceId . '">
                 <input type="hidden" name="employee_id" value="' . $employeeId . '">
@@ -641,7 +643,7 @@ class ReservationController
     private function redirectToReschedule(int $id, string $reservationDate, string $message): void
     {
         setFlash($message);
-        header('Location: /moje-rezerwacje/przeloz?' . http_build_query([
+        header('Location: ' . appUrl('/moje-rezerwacje/przeloz') . '?' . http_build_query([
             'id' => $id,
             'reservation_date' => $reservationDate,
         ]));
@@ -675,7 +677,7 @@ class ReservationController
 
     private function redirectToBooking(int $serviceId, int $employeeId, string $reservationDate, string $message): void    {
         setFlash($message);
-        header('Location: /rezerwacja?' . http_build_query([
+        header('Location: ' . appUrl('/rezerwacja') . '?' . http_build_query([
             'service_id' => $serviceId,
             'employee_id' => $employeeId,
             'reservation_date' => $reservationDate,

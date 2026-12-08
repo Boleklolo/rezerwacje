@@ -23,7 +23,7 @@ class EmployeeController
                    r.price_at_booking, r.comment,
                    rs.code AS status_code, rs.label AS status_label,
                    s.name AS service_name, c.name AS client_name, c.surname AS client_surname,
-                   (TIMESTAMP(r.reservation_date, r.start_time) >= NOW()) AS is_upcoming,
+                   (rs.code <> \'cancelled\' AND TIMESTAMP(r.reservation_date, r.start_time) >= NOW()) AS is_upcoming,
                    (TIMESTAMP(r.reservation_date, r.end_time) <= NOW()) AS can_complete
             FROM reservations r
             JOIN reservation_statuses rs ON rs.id = r.status_id
@@ -168,7 +168,7 @@ class EmployeeController
     {
         $date = \DateTime::createFromFormat('!Y-m-d', $reservation['reservation_date']);
         $dateLabel = $date !== false ? $date->format('d.m.Y') : $reservation['reservation_date'];
-        $time = substr($reservation['start_time'], 0, 5) . '–' . substr($reservation['end_time'], 0, 5);
+        $time = substr($reservation['start_time'], 0, 5) . '-' . substr($reservation['end_time'], 0, 5);
         $client = htmlspecialchars($reservation['client_name'] . ' ' . $reservation['client_surname']);
         $service = htmlspecialchars($reservation['service_name']);
         $status = htmlspecialchars($reservation['status_label']);

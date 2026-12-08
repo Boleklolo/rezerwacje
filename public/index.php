@@ -7,11 +7,37 @@ require __DIR__ . '/../src/helpers.php';
 
 ini_set('display_errors', 0);
 ini_set('display_startup_errors', 0);
+ini_set('log_errors', 1);
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
 
 if (file_exists(__DIR__ . '/../.env')) {
     $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
     $dotenv->safeLoad();
+}
+
+$basePath = appBasePath();
+if ($basePath !== '') {
+    header_register_callback(static function () use ($basePath): void {
+        foreach (headers_list() as $header) {
+            if (stripos($header, 'Location: /') !== 0) {
+                continue;
+            }
+
+            $location = substr($header, strlen('Location: '));
+            if (str_starts_with($location, '//')) {
+                continue;
+            }
+
+            $locationPath = parse_url($location, PHP_URL_PATH);
+            if (!is_string($locationPath)
+                || $locationPath === $basePath
+                || str_starts_with($locationPath, $basePath . '/')) {
+                continue;
+            }
+
+            header('Location: ' . $basePath . $location, true);
+        }
+    });
 }
 
 $cookieParams = session_get_cookie_params();

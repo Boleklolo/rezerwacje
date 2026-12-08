@@ -23,9 +23,7 @@ class Database
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES => false,
                 ]);
-            } catch (PDOException $e) { 
-                
-            
+            } catch (PDOException $e) {
                 // Jakk coś to nie dajemy komunikatów błędu bo tak pisze w pedeEfie, chociaz na czas peracy to troche bez sensu bo nie wiadomo co sie dzieje
                 
                 
@@ -35,12 +33,13 @@ class Database
                 // cos sie zwalilo xd
 
                 $logDir = dirname(__DIR__, 2) . '/storage/logs';
-                    if (!is_dir($logDir)) {
-                        @mkdir($logDir, 0755, true);
-                    }                   
-                    error_log(date('[Y-m-d H:i:s] ') . "DB connection error: " . $e->getMessage() . PHP_EOL, 3, $logDir . '/error.log');
-                    http_response_code(500);
-                    exit('Błąd połączenia z bazą danych. Skontaktuj się z administratorem.');
+                $message = date('[Y-m-d H:i:s] ') . 'DB connection error: ' . $e->getMessage() . PHP_EOL;
+                if ((!is_dir($logDir) && !@mkdir($logDir, 0750, true) && !is_dir($logDir))
+                    || !error_log($message, 3, $logDir . '/error.log')) {
+                    error_log(rtrim($message));
+                }
+                http_response_code(500);
+                exit('Błąd połączenia z bazą danych. Skontaktuj się z administratorem.');
 
                 // A zostaw tak
                 //TODO: Jak juz skonczysz naprawiac sobie konfiguracje to daj tu tamta skomentowana linie na 32 i wykomentuj stack trace na 37

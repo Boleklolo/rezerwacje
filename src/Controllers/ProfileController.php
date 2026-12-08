@@ -38,21 +38,43 @@ class ProfileController
         $stmt->execute([$userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt = $pdo->prepare(
-        'SELECT action, description, created_at
-        FROM user_activity
-         WHERE user_id = ?
-        ORDER BY created_at DESC
-        LIMIT 20'
+            'SELECT action, description, created_at
+             FROM (
+                 SELECT action, description, created_at
+                 FROM user_activity
+                 WHERE user_id = ? AND action <> \'reservation_status_changed\'
+
+                 UNION ALL
+
+                 SELECT
+                     \'Zmiana statusu rezerwacji\' AS action,
+                     CONCAT(
+                         \'Zmieniono status rezerwacji nr \', h.reservation_id,
+                         \' z \', COALESCE(old_status.label, \'brak\'),
+                         \' na \', new_status.label, \'.\'
+                     ) AS description,
+                     h.changed_at AS created_at
+                 FROM reservation_status_history h
+                 LEFT JOIN reservation_statuses old_status ON old_status.id = h.old_status_id
+                 JOIN reservation_statuses new_status ON new_status.id = h.new_status_id
+                 WHERE h.changed_by = ?
+             ) AS activity
+             ORDER BY created_at DESC
+             LIMIT 20'
         );
 
-        $stmt->execute([$userId]);
+        $stmt->execute([$userId, $userId]);
         $activities = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $actionLabels = [
+            'reservation_created' => 'Utworzenie rezerwacji',
+        ];
         $historyHtml = '';
         foreach ($activities as $activity) {
+            $action = $actionLabels[$activity['action']] ?? $activity['action'];
             $historyHtml .= '
                 <div class="activity-item">
-                    <strong>' . htmlspecialchars($activity['action']) . '</strong>
+                    <strong>' . htmlspecialchars($action) . '</strong>
                     <p>' . htmlspecialchars($activity['description']) . '</p>
                     <small>' . date('d.m.Y H:i', strtotime($activity['created_at'])) . '</small>
                 </div>
