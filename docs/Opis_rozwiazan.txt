@@ -1,0 +1,67 @@
+Dokumentacja funkcji usprawniających działanie aplikacji
+
+1. Widoki bazodanowe
+
+v_reservation_details
+- Pokazuje rezerwację wraz z nazwami klienta, pracownika, usługi, kategorii i statusu.
+- Eliminuje powtarzanie wielotabelowych złączeń w panelu administratora.
+- Jest używany przez listę i filtrowanie rezerwacji w AdminController.
+
+v_employee_schedule
+- Pokazuje harmonogram pracownika wraz z danymi klienta i usługi.
+- Ułatwia przygotowywanie kalendarza oraz listy wizyt pracownika.
+- Centralizuje logikę pobierania danych z tabel rezerwacji, pracowników, użytkowników i usług.
+
+Widoki nie zastępują zabezpieczeń PHP. Kontrola uprawnień i własności danych nadal działa po stronie aplikacji.
+
+2. Wyzwalacze
+
+trg_reservations_no_overlap_insert
+- Uruchamia się przed dodaniem rezerwacji.
+- Sprawdza, czy termin nowej wizyty nakłada się na inną aktywną rezerwację tego samego pracownika.
+- Nie uwzględnia rezerwacji anulowanych.
+- Gdy termin koliduje, operacja INSERT jest blokowana komunikatem SQLSTATE 45000.
+
+trg_reservations_no_overlap_update
+- Uruchamia się przed zmianą rezerwacji.
+- Ponownie sprawdza nakładanie terminów przy zmianie pracownika, daty, godziny lub statusu.
+- Pomija aktualizowaną rezerwację i nie blokuje statusu anulowanego.
+
+trg_reservations_activity_insert
+- Po dodaniu rezerwacji zapisuje zdarzenie w tabeli user_activity.
+- Rejestruje użytkownika i informację o utworzeniu rezerwacji.
+
+trg_reservations_activity_status_update
+- Po zmianie statusu rezerwacji zapisuje zdarzenie w tabeli user_activity.
+- Nie zapisuje zdarzenia, gdy status nie uległ zmianie.
+
+3. Transakcje
+
+Aplikacja używa transakcji PDO dla operacji krytycznych:
+- utworzenie rezerwacji,
+- anulowanie i przełożenie rezerwacji,
+- zmiana statusu rezerwacji,
+- zmiana przypisanych usług pracownika,
+- dodanie, edycja i usunięcie dostępności, przerw i urlopów,
+- reset hasła.
+
+Transakcje wykorzystują BEGIN/START TRANSACTION, COMMIT, ROLLBACK oraz blokady FOR UPDATE.
+Blokady i ponowna walidacja bezpośrednio przed zapisem chronią przed równoczesnym zajęciem tego samego terminu.
+
+4. Pozostałe funkcje usprawniające
+
+- przygotowane zapytania PDO i parametryzacja danych,
+- password_hash i password_verify,
+- reset hasła tokenem z datą wygaśnięcia,
+- limit prób logowania,
+- CSRF dla formularzy stanowiących zmianę danych,
+- rejestracja i weryfikacja danych po stronie serwera,
+- kontrola ról i uprawnień na każdej chronionej stronie,
+- historia zmian statusów rezerwacji,
+- kalendarz administratora,
+- dynamiczne pobieranie pracowników i dostępnych terminów,
+- urlopy, dni wolne i przerwy pracowników,
+- przypomnienia e-mail i potwierdzenia operacji,
+- filtrowanie, paginacja i eksport rezerwacji,
+- logi działań administratora,
+- indeksy i ograniczenia integralności w MySQL.

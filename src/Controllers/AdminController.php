@@ -1228,16 +1228,11 @@ class AdminController
         }
         $sql = '
             SELECT r.id, r.reservation_date, r.start_time, r.end_time, r.price_at_booking,
-                   rs.id AS status_id, rs.label AS status_label,
-                   s.name AS service_name,
-                   cu.name AS client_name, cu.surname AS client_surname,
-                   eu.name AS employee_name, eu.surname AS employee_surname
-            FROM reservations r
-            JOIN reservation_statuses rs ON r.status_id = rs.id
-            JOIN services s ON r.service_id = s.id
-            JOIN users cu ON r.user_id = cu.id
-            JOIN employees e ON r.employee_id = e.id
-            JOIN users eu ON e.user_id = eu.id
+                   r.status_id, r.status_label,
+                   r.service_name,
+                   r.client_name, r.client_surname,
+                   r.employee_name, r.employee_surname
+            FROM v_reservation_details r
             WHERE 1=1
         ';
         $params = [];
@@ -1247,7 +1242,7 @@ class AdminController
             $params[] = $filterDate;
         }
         if ($filterStatus > 0) {
-            $sql .= ' AND rs.id = ?';
+            $sql .= ' AND r.status_id = ?';
             $params[] = $filterStatus;
         }
         if ($filterEmployee > 0) {
@@ -1831,10 +1826,10 @@ class AdminController
                         'Cena' => number_format((float)$r['price_at_booking'], 2, ',', ' ') . ' zł',
                         'Status' => $r['status_label'],
                     ],
-                    'link' => '/admin/rezerwacje?' . http_build_query([
+                    'link' => appUrl('/admin/rezerwacje?' . http_build_query([
                         'date' => $r['reservation_date'],
                         'employee_id' => (int)$r['employee_id'],
-                    ]),
+                    ])),
                     'linkLabel' => 'Zmień status w rezerwacjach',
                 ],
             ];
@@ -1873,7 +1868,7 @@ class AdminController
                         'Do' => $this->formatDate($t['date_to']),
                         'Powód' => $t['reason'] ?? '-',
                     ],
-                    'link' => '/admin/urlopy?employee_id=' . (int)$t['employee_id'],
+                    'link' => appUrl('/admin/urlopy?employee_id=' . (int)$t['employee_id']),
                     'linkLabel' => 'Zarządzaj urlopami',
                 ],
             ];

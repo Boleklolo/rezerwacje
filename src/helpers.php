@@ -3,7 +3,55 @@
 
 function view(string $title, string $content): void
 {
+    ob_start();
     require __DIR__ . '/Views/layout.php'; // Magiczne dolaczenie css
+    $html = ob_get_clean();
+
+    if ($html === false) {
+        throw new RuntimeException('Nie udało się przygotować widoku.');
+    }
+
+    $basePath = appBasePath();
+    if ($basePath !== '') {
+        $html = preg_replace_callback(
+            '~\b(href|src|action|formaction|data-[a-z0-9_-]+)(\s*=\s*)(["\'])/(?!/)([^"\']*)\3~i',
+            static function (array $matches) use ($basePath): string {
+                $path = '/' . $matches[4];
+                if ($path === $basePath || str_starts_with($path, $basePath . '/')) {
+                    return $matches[0];
+                }
+
+                return $matches[1] . $matches[2] . $matches[3] . $basePath . $path . $matches[3];
+            },
+            $html
+        );
+
+        if ($html === null) {
+            throw new RuntimeException('Nie udało się dostosować adresów widoku.');
+        }
+    }
+
+    echo $html;
+}
+
+function appBasePath(): string
+{
+    $appUrl = $_ENV['APP_URL'] ?? '';
+    $path = is_string($appUrl) ? parse_url($appUrl, PHP_URL_PATH) : null;
+
+    if (!is_string($path) || $path === '' || $path === '/') {
+        return '';
+    }
+
+    return '/' . trim($path, '/');
+}
+
+function appUrl(string $path): string
+{
+    $basePath = appBasePath();
+    $path = '/' . ltrim($path, '/');
+
+    return $basePath . $path;
 }
 
 function requireLogin(): void

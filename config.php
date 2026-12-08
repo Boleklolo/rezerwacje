@@ -2,11 +2,11 @@
 // ./config.php
 return [
     'db' => [
-        'host' => '127.0.0.1',
-        'name' => 'rezerwacje',
-        'port' => 3306, // To ze michal masz na 3307 nie znaczy ze kazdy ma na 3307 przepraszam bardzo nie ruszaj tego okokokokokokokk
-        'user' => 'root',
-        'pass' => 'ZAQ!2wsx',
+        'host' => $_ENV['DB_HOST'] ?? '127.0.0.1',
+        'name' => $_ENV ['DB_NAME'] ?? 'rezerwacje',
+        'port' => (int)($_ENV['DB_PORT'] ?? 3306), // To ze michal masz na 3307 nie znaczy ze kazdy ma na 3307 przepraszam bardzo nie ruszaj tego okokokokokokokk
+        'user' => $_ENV['DB_USER'] ?? '',
+        'pass' => $_ENV['DB_PASS'] ?? '',
     ],
     'mail' => [
         'host' => $_ENV['MAIL_HOST'] ?? '',

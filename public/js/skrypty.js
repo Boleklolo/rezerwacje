@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const url = new URL('/rezerwacja/terminy', window.location.origin);
+        const url = new URL((window.APP_BASE_PATH || '') + '/rezerwacja/terminy', window.location.origin);
         url.searchParams.set('service_id', serviceSelect.value);
         url.searchParams.set('employee_id', employeeSelect.value);
         url.searchParams.set('reservation_date', dateInput.value);
